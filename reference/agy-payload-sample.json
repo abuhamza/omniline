@@ -1,0 +1,59 @@
+{
+    "cwd": "/home/example",
+    "session_id": "",
+    "conversation_id": "",
+    "transcript_path": "/home/example/transcript.jsonl",
+    "model": {
+        "id": "Gemini 3.8 Flash (High)",
+        "display_name": "Gemini 3.8 Flash (High)",
+        "effort": "high"
+    },
+    "workspace": {
+        "current_dir": "/home/example",
+        "project_dir": "/home/example"
+    },
+    "version": "1.5.20",
+    "context_window": {
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "context_window_size": 1048576,
+        "used_percentage": 0,
+        "remaining_percentage": 100,
+        "current_usage": null
+    },
+    "exceeds_200k_tokens": null,
+    "product": "antigravity",
+    "quota": {
+        "3p-5h": {
+            "remaining_fraction": 0.94,
+            "reset_time": "2025-01-01T04:41:00Z",
+            "reset_in_seconds": 16860
+        },
+        "3p-weekly": {
+            "remaining_fraction": 0.97,
+            "reset_time": "2025-01-07T23:41:00Z",
+            "reset_in_seconds": 603660
+        },
+        "gemini-5h": {
+            "remaining_fraction": 0.73,
+            "reset_time": "2025-01-01T04:01:00Z",
+            "reset_in_seconds": 14460
+        },
+        "gemini-weekly": {
+            "remaining_fraction": 0.89,
+            "reset_time": "2025-01-05T23:31:00Z",
+            "reset_in_seconds": 430260
+        }
+    },
+    "agent_state": "idle",
+    "vcs": {
+        "type": "git"
+    },
+    "cycle_mode": "auto",
+    "sandbox": {
+        "enabled": true
+    },
+    "plan_tier": "Example Pro",
+    "email": "user@example.com",
+    "terminal_width": 212
+}
