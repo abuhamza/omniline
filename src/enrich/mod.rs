@@ -1,10 +1,13 @@
+pub mod custom;
 pub mod git;
 pub mod transcript;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::cache::TtlCache;
 use crate::config::Config;
+use crate::enrich::custom::collect_custom_outputs;
 use crate::enrich::git::{GitInfo, query_git_info};
 use crate::enrich::transcript::read_transcript_start_unix;
 use crate::env::RuntimeEnv;
@@ -16,6 +19,7 @@ pub struct WorkspaceInfo {
     pub home_dir: Option<PathBuf>,
     pub git: Option<GitInfo>,
     pub transcript_start_unix: Option<i64>,
+    pub custom_outputs: BTreeMap<String, String>,
 }
 
 pub fn enrich_workspace(
@@ -70,10 +74,13 @@ pub fn enrich_workspace(
             None
         };
 
+    let custom_outputs = collect_custom_outputs(cwd.as_deref(), config, env, now_unix);
+
     WorkspaceInfo {
         cwd,
         home_dir,
         git,
         transcript_start_unix,
+        custom_outputs,
     }
 }

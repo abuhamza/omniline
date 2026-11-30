@@ -38,7 +38,39 @@ pub struct Config {
     pub lines: Vec<Vec<String>>,
     pub widgets: WidgetsConfig,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom: BTreeMap<String, CustomWidgetConfig>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub overrides: BTreeMap<String, toml::Table>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomWidgetConfig {
+    pub command: String,
+    pub when: Option<String>,
+    pub ttl_seconds: u64,
+    pub timeout_ms: u64,
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
+    pub color: Option<String>,
+    pub priority: u8,
+    pub disabled: bool,
+}
+
+impl Default for CustomWidgetConfig {
+    fn default() -> Self {
+        Self {
+            command: String::new(),
+            when: None,
+            ttl_seconds: 30,
+            timeout_ms: 500,
+            prefix: None,
+            suffix: None,
+            color: None,
+            priority: 45,
+            disabled: false,
+        }
+    }
 }
 
 impl Default for Config {
@@ -68,6 +100,7 @@ impl Default for Config {
                 vec!["repo".to_string()],
             ],
             widgets: WidgetsConfig::default(),
+            custom: BTreeMap::new(),
             overrides: BTreeMap::new(),
         }
     }

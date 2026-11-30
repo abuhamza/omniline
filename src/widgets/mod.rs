@@ -151,6 +151,26 @@ fn resolve_color(override_name: Option<&str>, fallback: ColorToken) -> ColorToke
         .unwrap_or(fallback)
 }
 
+pub fn is_builtin_widget(name: &str) -> bool {
+    matches!(
+        name,
+        "model"
+            | "mode"
+            | "agent_state"
+            | "tokens"
+            | "context_bar"
+            | "quota"
+            | "cost"
+            | "session_clock"
+            | "cli"
+            | "git_branch"
+            | "git_diff"
+            | "repo"
+            | "worktree"
+            | "cwd"
+    )
+}
+
 pub fn render_widget(
     name: &str,
     snapshot: &SessionSnapshot,
@@ -182,8 +202,33 @@ pub fn render_widget(
         "repo" => render_repo(workspace, config).into_iter().collect(),
         "worktree" => render_worktree(workspace, config).into_iter().collect(),
         "cwd" => render_cwd(workspace, config).into_iter().collect(),
-        _ => Vec::new(),
+        other => {
+            let custom_key = other.strip_prefix("custom.").unwrap_or(other);
+            render_custom(custom_key, workspace, config)
+                .into_iter()
+                .collect()
+        }
     }
+}
+
+fn render_custom(
+    name: &str,
+    workspace: &WorkspaceInfo,
+    config: &Config,
+) -> Option<RenderedSegment> {
+    let cfg = config.custom.get(name)?;
+    if cfg.disabled {
+        return None;
+    }
+    let raw_out = workspace.custom_outputs.get(name)?;
+    if raw_out.is_empty() {
+        return None;
+    }
+    let prefix = cfg.prefix.as_deref().unwrap_or("");
+    let suffix = cfg.suffix.as_deref().unwrap_or("");
+    let text = format!("{prefix}{raw_out}{suffix}");
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Cyan);
+    Some(RenderedSegment::single(text, color, cfg.priority))
 }
 
 fn render_cost(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
