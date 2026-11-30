@@ -26,6 +26,10 @@ pub enum Command {
         /// Path to an explicit TOML configuration file
         #[arg(long)]
         config: Option<PathBuf>,
+
+        /// Override terminal width for responsive layout truncation
+        #[arg(long)]
+        width: Option<u16>,
     },
     /// Run a stdio MCP statusline server
     Mcp {

@@ -68,12 +68,43 @@ impl StyledSpan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedSegment {
     pub spans: Vec<StyledSpan>,
+    pub compact_spans: Option<Vec<StyledSpan>>,
+    pub priority: u8,
 }
 
 impl RenderedSegment {
-    pub fn single(text: impl Into<String>, fg: ColorToken) -> Self {
+    pub fn single(text: impl Into<String>, fg: ColorToken, priority: u8) -> Self {
         Self {
             spans: vec![StyledSpan::colored(text, fg)],
+            compact_spans: None,
+            priority,
+        }
+    }
+}
+
+pub struct Icons {
+    pub branch: &'static str,
+    pub clock: &'static str,
+    pub cache: &'static str,
+    pub warn: &'static str,
+}
+
+impl Icons {
+    pub fn for_config(config: &Config) -> Self {
+        if config.nerd_fonts {
+            Self {
+                branch: "\u{e0a0}",
+                clock: "\u{f017}",
+                cache: "\u{f0e7}",
+                warn: "\u{f071}",
+            }
+        } else {
+            Self {
+                branch: "⎇",
+                clock: "⏱",
+                cache: "⚡",
+                warn: "⚠",
+            }
         }
     }
 }
@@ -127,19 +158,26 @@ pub fn render_widget(
     config: &Config,
     now_unix: i64,
 ) -> Vec<RenderedSegment> {
+    let icons = Icons::for_config(config);
     match name {
         "model" => render_model(snapshot, config).into_iter().collect(),
         "mode" => render_mode(snapshot, config).into_iter().collect(),
         "agent_state" => render_agent_state(snapshot, config).into_iter().collect(),
-        "tokens" => render_tokens(snapshot, config).into_iter().collect(),
-        "context_bar" => render_context_bar(snapshot, config).into_iter().collect(),
-        "quota" => render_quota(snapshot, config, now_unix),
+        "tokens" => render_tokens(snapshot, config, &icons)
+            .into_iter()
+            .collect(),
+        "context_bar" => render_context_bar(snapshot, config, &icons)
+            .into_iter()
+            .collect(),
+        "quota" => render_quota(snapshot, config, &icons, now_unix),
         "cost" => render_cost(snapshot, config).into_iter().collect(),
-        "session_clock" => render_session_clock(snapshot, workspace, config, now_unix)
+        "session_clock" => render_session_clock(snapshot, workspace, config, &icons, now_unix)
             .into_iter()
             .collect(),
         "cli" => render_cli(snapshot, config).into_iter().collect(),
-        "git_branch" => render_git_branch(workspace, config).into_iter().collect(),
+        "git_branch" => render_git_branch(workspace, config, &icons)
+            .into_iter()
+            .collect(),
         "git_diff" => render_git_diff(workspace, config).into_iter().collect(),
         "repo" => render_repo(workspace, config).into_iter().collect(),
         "worktree" => render_worktree(workspace, config).into_iter().collect(),
@@ -155,13 +193,14 @@ fn render_cost(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSe
     }
     let usd = snapshot.cost_usd.filter(|v| v.is_finite() && *v >= 0.0)?;
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Green);
-    Some(RenderedSegment::single(format!("${usd:.2}"), color))
+    Some(RenderedSegment::single(format!("${usd:.2}"), color, 75))
 }
 
 fn render_session_clock(
     snapshot: &SessionSnapshot,
     workspace: &WorkspaceInfo,
     config: &Config,
+    icons: &Icons,
     now_unix: i64,
 ) -> Option<RenderedSegment> {
     let cfg = &config.widgets.session_clock;
@@ -184,7 +223,11 @@ fn render_session_clock(
         format_duration(elapsed_secs)
     };
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Gray);
-    Some(RenderedSegment::single(format!("⏱ {formatted}"), color))
+    Some(RenderedSegment::single(
+        format!("{} {formatted}", icons.clock),
+        color,
+        35,
+    ))
 }
 
 fn render_cli(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
@@ -200,10 +243,14 @@ fn render_cli(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSeg
         CliKind::Codex => ColorToken::Green,
     };
     let color = resolve_color(cfg.color.as_deref(), default_color);
-    Some(RenderedSegment::single(format!("[{kind}]"), color))
+    Some(RenderedSegment::single(format!("[{kind}]"), color, 85))
 }
 
-fn render_git_branch(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+fn render_git_branch(
+    workspace: &WorkspaceInfo,
+    config: &Config,
+    icons: &Icons,
+) -> Option<RenderedSegment> {
     let cfg = &config.widgets.git_branch;
     if cfg.disabled {
         return None;
@@ -211,7 +258,10 @@ fn render_git_branch(workspace: &WorkspaceInfo, config: &Config) -> Option<Rende
     let git = workspace.git.as_ref()?;
     let branch = git.branch.as_deref().filter(|b| !b.is_empty())?;
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Magenta);
-    let mut spans = vec![StyledSpan::colored(format!("⎇ {branch}"), color)];
+    let mut spans = vec![StyledSpan::colored(
+        format!("{} {branch}", icons.branch),
+        color,
+    )];
     if git.ahead > 0 {
         spans.push(StyledSpan::colored(
             format!(" ↑{}", git.ahead),
@@ -224,7 +274,15 @@ fn render_git_branch(workspace: &WorkspaceInfo, config: &Config) -> Option<Rende
             ColorToken::Red,
         ));
     }
-    Some(RenderedSegment { spans })
+    let compact_spans = Some(vec![StyledSpan::colored(
+        format!("{} {branch}", icons.branch),
+        color,
+    )]);
+    Some(RenderedSegment {
+        spans,
+        compact_spans,
+        priority: 80,
+    })
 }
 
 fn render_git_diff(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
@@ -238,9 +296,10 @@ fn render_git_diff(workspace: &WorkspaceInfo, config: &Config) -> Option<Rendere
         Some(RenderedSegment::single(
             format!("(+{},-{})", git.insertions, git.deletions),
             color,
+            60,
         ))
     } else if git.dirty {
-        Some(RenderedSegment::single("*", color))
+        Some(RenderedSegment::single("*", color, 60))
     } else {
         None
     }
@@ -254,14 +313,23 @@ fn render_repo(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSeg
     let git = workspace.git.as_ref()?;
     let color = resolve_color(cfg.color.as_deref(), ColorToken::White);
     let mut spans = vec![StyledSpan::colored(git.repo_name.clone(), color)];
+    let mut compact_spans = None;
     if let Some(wt) = git.worktree_name.as_deref().filter(|s| !s.is_empty()) {
         spans.push(StyledSpan::colored(" › ", ColorToken::Gray));
         spans.push(StyledSpan::colored(
             format!("worktree: {wt}"),
             ColorToken::Magenta,
         ));
+        compact_spans = Some(vec![
+            StyledSpan::colored(git.repo_name.clone(), color),
+            StyledSpan::colored(format!(" › {wt}"), ColorToken::Magenta),
+        ]);
     }
-    Some(RenderedSegment { spans })
+    Some(RenderedSegment {
+        spans,
+        compact_spans,
+        priority: 65,
+    })
 }
 
 fn render_worktree(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
@@ -272,7 +340,11 @@ fn render_worktree(workspace: &WorkspaceInfo, config: &Config) -> Option<Rendere
     let git = workspace.git.as_ref()?;
     let wt = git.worktree_name.as_deref().filter(|s| !s.is_empty())?;
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Magenta);
-    Some(RenderedSegment::single(format!("worktree: {wt}"), color))
+    Some(RenderedSegment {
+        spans: vec![StyledSpan::colored(format!("worktree: {wt}"), color)],
+        compact_spans: Some(vec![StyledSpan::colored(wt.to_string(), color)]),
+        priority: 30,
+    })
 }
 
 fn render_cwd(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
@@ -286,7 +358,16 @@ fn render_cwd(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegm
         return None;
     }
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Cyan);
-    Some(RenderedSegment::single(formatted, color))
+    let compact = cwd
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty())
+        .map(|base| vec![StyledSpan::colored(base.to_string(), color)]);
+    Some(RenderedSegment {
+        spans: vec![StyledSpan::colored(formatted, color)],
+        compact_spans: compact,
+        priority: 65,
+    })
 }
 
 fn format_cwd(cwd: &Path, home: Option<&Path>, fish_style: bool) -> String {
@@ -378,6 +459,7 @@ fn shorten_segment(seg: &str) -> String {
 fn render_quota(
     snapshot: &SessionSnapshot,
     config: &Config,
+    icons: &Icons,
     now_unix: i64,
 ) -> Vec<RenderedSegment> {
     let cfg = &config.widgets.quota;
@@ -388,7 +470,7 @@ fn render_quota(
     let label_color = resolve_color(cfg.color.as_deref(), ColorToken::White);
     let mut segments = Vec::with_capacity(snapshot.quotas.len());
 
-    for bucket in &snapshot.quotas {
+    for (idx, bucket) in snapshot.quotas.iter().enumerate() {
         let used_pct = (bucket.used_fraction * 100.0).clamp(0.0, 100.0);
         let remaining = bucket.remaining_seconds(now_unix);
         let is_warn = used_pct + THRESHOLD_EPS >= cfg.warn_threshold;
@@ -406,18 +488,19 @@ fn render_quota(
             None
         };
 
+        let pct_color = level_color(used_pct, 80.0);
         let mut spans = Vec::new();
         if is_warn {
-            spans.push(StyledSpan::colored("⚠ ", ColorToken::Red));
+            spans.push(StyledSpan::colored(
+                format!("{} ", icons.warn),
+                ColorToken::Red,
+            ));
         }
         spans.push(StyledSpan::colored(
             format!("{} ", bucket.label),
             label_color,
         ));
-        spans.push(StyledSpan::colored(
-            format!("{used_pct:.0}%"),
-            level_color(used_pct, 80.0),
-        ));
+        spans.push(StyledSpan::colored(format!("{used_pct:.0}%"), pct_color));
         if let Some(secs) = remaining {
             spans.push(StyledSpan::colored(
                 format!(" ↻{}", format_duration(secs)),
@@ -440,7 +523,27 @@ fn render_quota(
         if resets_soon {
             spans.push(StyledSpan::colored(" (resets soon)", ColorToken::Green));
         }
-        segments.push(RenderedSegment { spans });
+
+        let mut compact = Vec::new();
+        if is_warn {
+            compact.push(StyledSpan::colored(
+                format!("{} ", icons.warn),
+                ColorToken::Red,
+            ));
+        }
+        compact.push(StyledSpan::colored(
+            format!("{} ", bucket.label),
+            label_color,
+        ));
+        compact.push(StyledSpan::colored(format!("{used_pct:.0}%"), pct_color));
+
+        // Earlier buckets (e.g. primary 5h) keep slightly higher priority than later buckets
+        let priority = 90u8.saturating_sub((idx * 4) as u8);
+        segments.push(RenderedSegment {
+            spans,
+            compact_spans: Some(compact),
+            priority,
+        });
     }
 
     segments
@@ -463,7 +566,16 @@ fn render_model(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedS
         text.push_str(&format!(" ({effort})"));
     }
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Cyan);
-    Some(RenderedSegment::single(text, color))
+    let compact_label = label
+        .split(" (")
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != text);
+    Some(RenderedSegment {
+        spans: vec![StyledSpan::colored(text, color)],
+        compact_spans: compact_label.map(|s| vec![StyledSpan::colored(s.to_string(), color)]),
+        priority: 100,
+    })
 }
 
 fn render_mode(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
@@ -482,7 +594,7 @@ fn render_mode(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSe
         return None;
     }
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Gray);
-    Some(RenderedSegment::single(bits.join(" · "), color))
+    Some(RenderedSegment::single(bits.join(" · "), color, 40))
 }
 
 fn render_agent_state(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
@@ -495,34 +607,46 @@ fn render_agent_state(snapshot: &SessionSnapshot, config: &Config) -> Option<Ren
         return None;
     }
     let color = resolve_color(cfg.color.as_deref(), ColorToken::Yellow);
-    Some(RenderedSegment::single(format!("● {state}"), color))
+    Some(RenderedSegment::single(format!("● {state}"), color, 70))
 }
 
-fn render_tokens(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
+fn render_tokens(
+    snapshot: &SessionSnapshot,
+    config: &Config,
+    icons: &Icons,
+) -> Option<RenderedSegment> {
     let cfg = &config.widgets.tokens;
     if cfg.disabled {
         return None;
     }
     let ctx = snapshot.context.as_ref()?;
     let base_color = resolve_color(cfg.color.as_deref(), ColorToken::Blue);
-    let mut spans = vec![StyledSpan::colored(
-        format!(
-            "↓{} ↑{}",
-            format_tokens(ctx.total_input_tokens),
-            format_tokens(ctx.total_output_tokens)
-        ),
-        base_color,
-    )];
+    let base_text = format!(
+        "↓{} ↑{}",
+        format_tokens(ctx.total_input_tokens),
+        format_tokens(ctx.total_output_tokens)
+    );
+    let mut spans = vec![StyledSpan::colored(base_text.clone(), base_color)];
+    let mut compact = None;
     if cfg.show_cache && ctx.cache_read_tokens > 0 {
         spans.push(StyledSpan::colored(
-            format!(" ⚡{}", format_tokens(ctx.cache_read_tokens)),
+            format!(" {}{}", icons.cache, format_tokens(ctx.cache_read_tokens)),
             ColorToken::Green,
         ));
+        compact = Some(vec![StyledSpan::colored(base_text, base_color)]);
     }
-    Some(RenderedSegment { spans })
+    Some(RenderedSegment {
+        spans,
+        compact_spans: compact,
+        priority: 50,
+    })
 }
 
-fn render_context_bar(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
+fn render_context_bar(
+    snapshot: &SessionSnapshot,
+    config: &Config,
+    icons: &Icons,
+) -> Option<RenderedSegment> {
     let cfg = &config.widgets.context_bar;
     if cfg.disabled {
         return None;
@@ -552,12 +676,33 @@ fn render_context_bar(snapshot: &SessionSnapshot, config: &Config) -> Option<Ren
         ),
     ];
 
-    if (used >= cfg.warn_threshold || ctx.exceeds_200k_tokens) && !cfg.compact_label.is_empty() {
+    let needs_warn = used + THRESHOLD_EPS >= cfg.warn_threshold || ctx.exceeds_200k_tokens;
+    let warn_text = if cfg.compact_label == "⚠ compact" && config.nerd_fonts {
+        format!("{} compact", icons.warn)
+    } else {
+        cfg.compact_label.clone()
+    };
+    if needs_warn && !warn_text.is_empty() {
         spans.push(StyledSpan::colored(
-            format!(" {}", cfg.compact_label),
+            format!(" {warn_text}"),
             ColorToken::Red,
         ));
     }
 
-    Some(RenderedSegment { spans })
+    let mut compact_spans = vec![
+        StyledSpan::colored("Ctx ", base_color),
+        StyledSpan::colored(format!("{used:.0}%"), bar_color),
+    ];
+    if needs_warn && !warn_text.is_empty() {
+        compact_spans.push(StyledSpan::colored(
+            format!(" {}", icons.warn),
+            ColorToken::Red,
+        ));
+    }
+
+    Some(RenderedSegment {
+        spans,
+        compact_spans: Some(compact_spans),
+        priority: 95,
+    })
 }

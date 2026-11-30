@@ -5,10 +5,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::env::RuntimeEnv;
 use crate::model::CliKind;
+use crate::theme::{ColorDepth, ThemeName};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LayoutStyle {
+    #[default]
+    Plain,
+    Powerline,
+    Pills,
+}
+
+impl LayoutStyle {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Powerline => "powerline",
+            Self::Pills => "pills",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub theme: ThemeName,
+    pub style: LayoutStyle,
+    pub color_depth: ColorDepth,
+    pub nerd_fonts: bool,
     pub separator: String,
     pub git_cache_ttl_seconds: u64,
     pub lines: Vec<Vec<String>>,
@@ -20,6 +44,10 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            theme: ThemeName::Ansi,
+            style: LayoutStyle::Plain,
+            color_depth: ColorDepth::Auto,
+            nerd_fonts: false,
             separator: " | ".to_string(),
             git_cache_ttl_seconds: 5,
             lines: vec![

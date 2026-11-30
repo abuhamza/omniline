@@ -363,7 +363,7 @@ fn render_codex_arguments<E: Write>(
     let now_unix = system_time_to_unix(env.now());
     let snapshot = codex::parse(arguments, Some(env));
     let workspace = enrich_workspace(&snapshot, &effective_config, env, now_unix);
-    render_snapshot(&snapshot, &workspace, &effective_config, now_unix)
+    render_snapshot(&snapshot, &workspace, &effective_config, env, now_unix)
 }
 
 fn handle_resource_read<E: Write>(
