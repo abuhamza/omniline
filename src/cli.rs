@@ -138,6 +138,12 @@ pub enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+    /// Launch the interactive ratatui live-preview statusline configurator
+    Edit {
+        /// Path to an explicit TOML configuration file
+        #[arg(long)]
+        config: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

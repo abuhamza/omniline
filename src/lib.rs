@@ -15,6 +15,7 @@ pub mod preview;
 pub mod render;
 pub mod theme;
 pub mod time_util;
+pub mod tui;
 pub mod widgets;
 
 use std::ffi::OsString;
@@ -355,5 +356,12 @@ where
             run_uninstall(&opts, stdout, stderr, env)
         }
         Command::Doctor { config } => run_doctor(config.as_deref(), stdout, stderr, env),
+        Command::Edit { config } => match tui::run_interactive_edit(config.as_deref(), env) {
+            Ok(()) => 0,
+            Err(msg) => {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                1
+            }
+        },
     }
 }

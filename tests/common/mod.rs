@@ -104,12 +104,14 @@ impl RuntimeEnv for TestEnv {
     }
 }
 
+#[allow(dead_code)]
 pub struct RunResult {
     pub code: i32,
     pub stdout: String,
     pub stderr: String,
 }
 
+#[allow(dead_code)]
 pub fn run_cli(args: &[&str], stdin: &str, env: &dyn RuntimeEnv) -> RunResult {
     let mut full_args = Vec::with_capacity(args.len() + 1);
     full_args.push("omniline");
