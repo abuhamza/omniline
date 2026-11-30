@@ -311,7 +311,7 @@ fn handle_message<E: Write>(
                         "_meta": {
                             "openai/ui": {
                                 "resourceUri": STATUSLINE_RESOURCE_URI,
-                                "entrypoint": "statusline"
+                                "entrypoints": ["statusline"]
                             }
                         }
                     }

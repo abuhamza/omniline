@@ -12,6 +12,7 @@ pub struct TestEnv {
     now: Mutex<SystemTime>,
     cwd: PathBuf,
     vars: HashMap<String, String>,
+    binary_path: PathBuf,
 }
 
 impl TestEnv {
@@ -24,7 +25,14 @@ impl TestEnv {
             root,
             now: Mutex::new(UNIX_EPOCH + Duration::from_secs(1_796_000_000)),
             vars: HashMap::new(),
+            binary_path: PathBuf::from("/usr/local/bin/omniline"),
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn with_binary(mut self, path: impl Into<PathBuf>) -> Self {
+        self.binary_path = path.into();
+        self
     }
 
     #[allow(dead_code)]
@@ -90,6 +98,10 @@ impl RuntimeEnv for TestEnv {
     fn env_var(&self, key: &str) -> Option<String> {
         self.vars.get(key).cloned()
     }
+
+    fn binary_path(&self) -> Option<PathBuf> {
+        Some(self.binary_path.clone())
+    }
 }
 
 pub struct RunResult {
@@ -118,6 +130,7 @@ pub fn run_cli(args: &[&str], stdin: &str, env: &dyn RuntimeEnv) -> RunResult {
     }
 }
 
+#[allow(dead_code)]
 pub fn strip_ansi(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();

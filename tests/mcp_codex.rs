@@ -263,7 +263,7 @@ lines = [
     assert_eq!(responses.len(), 4, "got: {responses:?}");
 
     assert_eq!(
-        responses[0]["result"]["tools"][0]["_meta"]["openai/ui"]["entrypoint"],
+        responses[0]["result"]["tools"][0]["_meta"]["openai/ui"]["entrypoints"][0],
         "statusline"
     );
     assert_eq!(

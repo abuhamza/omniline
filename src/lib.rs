@@ -3,9 +3,11 @@ pub mod cache;
 pub mod capture;
 pub mod cli;
 pub mod config;
+pub mod doctor;
 pub mod enrich;
 pub mod env;
 pub mod import;
+pub mod install;
 pub mod mcp;
 pub mod model;
 pub mod presets;
@@ -26,9 +28,11 @@ use crate::cli::{Cli, Command, ImportSource, McpTarget, PresetAction};
 use crate::config::{
     Config, load_config, resolve_config_path, write_config_atomically, write_config_create_new,
 };
+use crate::doctor::run_doctor;
 use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
 use crate::import::import_ccstatusline_file;
+use crate::install::{InstallOptions, UninstallOptions, run_install, run_uninstall};
 use crate::presets::{BUILTIN_PRESETS, find_active_custom_commands, load_preset_toml};
 use crate::preview::{ALL_CLIS, render_preview_for_cli};
 use crate::render::{render_fallback_styled, render_snapshot};
@@ -320,5 +324,36 @@ where
                 }
             }
         }
+        Command::Install {
+            all,
+            cli,
+            dry_run,
+            binary,
+            import_ccstatusline,
+        } => {
+            let opts = InstallOptions {
+                all,
+                clis: cli,
+                dry_run,
+                binary,
+                import_ccstatusline,
+            };
+            run_install(&opts, &mut stdin, stdout, stderr, env)
+        }
+        Command::Uninstall {
+            all,
+            cli,
+            restore_backup,
+            dry_run,
+        } => {
+            let opts = UninstallOptions {
+                all,
+                clis: cli,
+                restore_backup,
+                dry_run,
+            };
+            run_uninstall(&opts, stdout, stderr, env)
+        }
+        Command::Doctor { config } => run_doctor(config.as_deref(), stdout, stderr, env),
     }
 }

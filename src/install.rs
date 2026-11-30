@@ -1,0 +1,718 @@
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+use toml_edit::{Array, DocumentMut, Item, Table, Value as TomlValue, value};
+
+use crate::config::{
+    resolve_config_path, write_config_create_new, write_file_create_new_with_mode,
+    write_file_preserving_target,
+};
+use crate::env::RuntimeEnv;
+use crate::import::{detect_ccstatusline_config, import_ccstatusline_file};
+use crate::model::CliKind;
+use crate::preview::ALL_CLIS;
+use crate::time_util::system_time_to_unix;
+
+pub struct InstallOptions {
+    pub all: bool,
+    pub clis: Vec<CliKind>,
+    pub dry_run: bool,
+    pub binary: Option<PathBuf>,
+    pub import_ccstatusline: bool,
+}
+
+pub struct UninstallOptions {
+    pub all: bool,
+    pub clis: Vec<CliKind>,
+    pub restore_backup: bool,
+    pub dry_run: bool,
+}
+
+pub fn host_config_path(cli: CliKind, env: &dyn RuntimeEnv) -> Result<PathBuf, String> {
+    if cli == CliKind::Codex
+        && let Some(codex_home) = env.env_var("CODEX_HOME").filter(|s| !s.is_empty())
+    {
+        return Ok(PathBuf::from(codex_home).join("config.toml"));
+    }
+    if cli == CliKind::Claude
+        && let Some(claude_dir) = env.env_var("CLAUDE_CONFIG_DIR").filter(|s| !s.is_empty())
+    {
+        return Ok(PathBuf::from(claude_dir).join("settings.json"));
+    }
+
+    let home = env
+        .home_dir()
+        .ok_or_else(|| "unable to determine home directory".to_string())?;
+    Ok(match cli {
+        CliKind::Agy => home
+            .join(".gemini")
+            .join("antigravity-cli")
+            .join("settings.json"),
+        CliKind::Claude => home.join(".claude").join("settings.json"),
+        CliKind::Gemini => home.join(".gemini").join("settings.json"),
+        CliKind::Codex => home.join(".codex").join("config.toml"),
+    })
+}
+
+pub fn is_cli_detected(cli: CliKind, env: &dyn RuntimeEnv) -> bool {
+    if env.is_in_path(&cli.to_string()) {
+        return true;
+    }
+    if let Ok(cfg) = host_config_path(cli, env) {
+        return match cli {
+            // ~/.gemini is shared with Antigravity, so require Gemini's own settings.json file.
+            CliKind::Gemini => cfg.is_file(),
+            _ => cfg.is_file() || cfg.parent().is_some_and(|p| p.is_dir()),
+        };
+    }
+    false
+}
+
+pub fn detected_clis(env: &dyn RuntimeEnv) -> Vec<CliKind> {
+    ALL_CLIS
+        .iter()
+        .copied()
+        .filter(|&cli| is_cli_detected(cli, env))
+        .collect()
+}
+
+pub fn run_install<R: BufRead, W: Write, E: Write>(
+    opts: &InstallOptions,
+    stdin: &mut R,
+    stdout: &mut W,
+    stderr: &mut E,
+    env: &dyn RuntimeEnv,
+) -> i32 {
+    let bin_path = match opts.binary.clone().or_else(|| env.binary_path()) {
+        Some(p) => p,
+        None => {
+            let _ = writeln!(stderr, "omniline: unable to determine omniline binary path");
+            return 1;
+        }
+    };
+    let bin_str = bin_path.to_string_lossy().into_owned();
+
+    let interactive = !opts.all && opts.clis.is_empty();
+    let explicit_cli_mode = !opts.clis.is_empty();
+    let targets = if !opts.clis.is_empty() {
+        opts.clis.clone()
+    } else {
+        let found = detected_clis(env);
+        if found.is_empty() {
+            let _ = writeln!(
+                stdout,
+                "No supported CLIs detected (specify --cli <agy|claude|codex> to force)."
+            );
+            return 0;
+        }
+        if opts.all {
+            found
+        } else {
+            let names: Vec<String> = found.iter().map(|c| c.to_string()).collect();
+            let _ = write!(
+                stdout,
+                "Detected CLIs: {}. Install omniline? [Y/n or comma-separated]: ",
+                names.join(", ")
+            );
+            let _ = stdout.flush();
+            let mut reply = String::new();
+            match stdin.read_line(&mut reply) {
+                Ok(0) | Err(_) => {
+                    let _ = writeln!(stdout, "Install cancelled.");
+                    return 0;
+                }
+                Ok(_) => {}
+            }
+            match parse_cli_selection(&reply, &found) {
+                Some(selected) if !selected.is_empty() => selected,
+                _ => {
+                    let _ = writeln!(stdout, "Install cancelled.");
+                    return 0;
+                }
+            }
+        }
+    };
+
+    for cli in &targets {
+        if *cli == CliKind::Gemini {
+            let msg = "[gemini] unsupported: stock Gemini CLI settings.json has no native statusLine hook (pipe JSON into 'omniline render --cli gemini')";
+            if explicit_cli_mode {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                return 1;
+            }
+            let _ = writeln!(stdout, "{msg}");
+            continue;
+        }
+        let path = match host_config_path(*cli, env) {
+            Ok(p) => p,
+            Err(msg) => {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                return 1;
+            }
+        };
+        if let Err(msg) = install_one(*cli, &path, &bin_str, opts.dry_run, stdout, env) {
+            let _ = writeln!(stderr, "omniline: failed for {cli}: {msg}");
+            return 1;
+        }
+    }
+
+    maybe_offer_ccstatusline_import(opts, interactive, stdin, stdout, stderr, env);
+    0
+}
+
+fn parse_cli_selection(reply: &str, detected: &[CliKind]) -> Option<Vec<CliKind>> {
+    let trimmed = reply.trim().to_ascii_lowercase();
+    if trimmed.is_empty() || trimmed == "y" || trimmed == "yes" || trimmed == "all" {
+        return Some(detected.to_vec());
+    }
+    if trimmed == "n" || trimmed == "no" {
+        return None;
+    }
+    let mut selected = Vec::new();
+    for part in trimmed.split(',') {
+        let item = part.trim();
+        let cli = match item {
+            "agy" => CliKind::Agy,
+            "claude" => CliKind::Claude,
+            "gemini" => CliKind::Gemini,
+            "codex" => CliKind::Codex,
+            _ => continue,
+        };
+        if !selected.contains(&cli) {
+            selected.push(cli);
+        }
+    }
+    Some(selected)
+}
+
+fn maybe_offer_ccstatusline_import<R: BufRead, W: Write, E: Write>(
+    opts: &InstallOptions,
+    interactive: bool,
+    stdin: &mut R,
+    stdout: &mut W,
+    stderr: &mut E,
+    env: &dyn RuntimeEnv,
+) {
+    let Some(cc_path) = detect_ccstatusline_config(env) else {
+        return;
+    };
+    let Ok(cfg_path) = resolve_config_path(None, env) else {
+        return;
+    };
+    if cfg_path.exists() {
+        return;
+    }
+
+    let should_import = if opts.import_ccstatusline {
+        true
+    } else if interactive {
+        let _ = write!(
+            stdout,
+            "Detected ccstatusline config at {}. Import into {}? [Y/n]: ",
+            cc_path.display(),
+            cfg_path.display()
+        );
+        let _ = stdout.flush();
+        let mut reply = String::new();
+        match stdin.read_line(&mut reply) {
+            Ok(0) | Err(_) => false,
+            Ok(_) => {
+                let ans = reply.trim().to_ascii_lowercase();
+                ans.is_empty() || ans == "y" || ans == "yes"
+            }
+        }
+    } else {
+        let _ = writeln!(
+            stdout,
+            "Hint: detected ccstatusline config at {} (run 'omniline import ccstatusline' to migrate).",
+            cc_path.display()
+        );
+        false
+    };
+
+    if !should_import || opts.dry_run {
+        return;
+    }
+
+    match import_ccstatusline_file(Some(&cc_path), env) {
+        Ok((_, outcome)) => {
+            for w in &outcome.warnings {
+                let _ = writeln!(stderr, "omniline warning: {w}");
+            }
+            if let Err(msg) = write_config_create_new(&cfg_path, &outcome.toml) {
+                let _ = writeln!(stderr, "omniline: {msg}");
+            } else {
+                let _ = writeln!(
+                    stdout,
+                    "Imported ccstatusline config from {} to {}",
+                    cc_path.display(),
+                    cfg_path.display()
+                );
+            }
+        }
+        Err(msg) => {
+            let _ = writeln!(stderr, "omniline: ccstatusline import skipped: {msg}");
+        }
+    }
+}
+
+fn install_one<W: Write>(
+    cli: CliKind,
+    path: &Path,
+    bin_str: &str,
+    dry_run: bool,
+    stdout: &mut W,
+    env: &dyn RuntimeEnv,
+) -> Result<(), String> {
+    let existing = if path.exists() {
+        Some(
+            std::fs::read_to_string(path)
+                .map_err(|err| format!("failed to read {}: {err}", path.display()))?,
+        )
+    } else {
+        None
+    };
+
+    let updated = match cli {
+        CliKind::Codex => patch_codex_toml(existing.as_deref(), bin_str)?,
+        CliKind::Agy | CliKind::Claude => patch_json_settings(cli, existing.as_deref(), bin_str)?,
+        CliKind::Gemini => unreachable!("gemini unsupported host hook handled earlier"),
+    };
+
+    if existing.as_deref() == Some(updated.as_str()) {
+        let _ = writeln!(stdout, "[{cli}] unchanged ({})", path.display());
+        return Ok(());
+    }
+
+    if dry_run {
+        let _ = writeln!(stdout, "[{cli}] would update {}", path.display());
+        return Ok(());
+    }
+
+    if let Some(prev) = existing.as_deref() {
+        let backup = create_backup(path, prev, env)?;
+        let _ = writeln!(stdout, "[{cli}] backup: {}", backup.display());
+    }
+
+    write_file_preserving_target(path, &updated, true)?;
+    let _ = writeln!(stdout, "[{cli}] installed -> {}", path.display());
+    Ok(())
+}
+
+pub(crate) fn format_statusline_command(cli: CliKind, bin_str: &str) -> String {
+    let quoted = shell_quote_arg(bin_str);
+    format!("{quoted} render --cli {cli}")
+}
+
+fn shell_quote_arg(arg: &str) -> String {
+    if cfg!(windows) {
+        if arg.chars().any(|c| c.is_whitespace() || c == '"') {
+            format!("\"{}\"", arg.replace('"', "\\\""))
+        } else {
+            arg.to_string()
+        }
+    } else if arg
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | ':' | '+'))
+    {
+        arg.to_string()
+    } else {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
+}
+
+/// Parse the executable path and remaining arguments from a shell command line.
+pub(crate) fn parse_command_tokens(cmd: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut chars = cmd.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if in_single {
+            if c == '\'' {
+                in_single = false;
+            } else {
+                current.push(c);
+            }
+        } else if in_double {
+            if c == '"' {
+                in_double = false;
+            } else if c == '\\'
+                && let Some(&next) = chars.peek()
+                && matches!(next, '"' | '\\')
+            {
+                chars.next();
+                current.push(next);
+            } else {
+                current.push(c);
+            }
+        } else {
+            match c {
+                '\'' => in_single = true,
+                '"' => in_double = true,
+                '\\' if !cfg!(windows) => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    }
+                }
+                ch if ch.is_whitespace() => {
+                    if !current.is_empty() {
+                        tokens.push(std::mem::take(&mut current));
+                    }
+                }
+                _ => current.push(c),
+            }
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+pub(crate) fn is_owned_statusline_command(cmd: &str, cli: CliKind, env: &dyn RuntimeEnv) -> bool {
+    let tokens = parse_command_tokens(cmd);
+    let Some(exe) = tokens.first() else {
+        return false;
+    };
+    let expected_cli = cli.to_string();
+    let has_render_cli = tokens
+        .windows(3)
+        .any(|w| w[0] == "render" && w[1] == "--cli" && w[2] == expected_cli);
+    if !has_render_cli {
+        return false;
+    }
+
+    let exe_base = Path::new(exe)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(exe.as_str());
+    let matches_binary = env.binary_path().is_some_and(|p| p == Path::new(exe));
+    exe_base == "omniline" || exe_base == "omniline.exe" || matches_binary
+}
+
+fn patch_json_settings(
+    cli: CliKind,
+    existing: Option<&str>,
+    bin_str: &str,
+) -> Result<String, String> {
+    let mut root = match existing {
+        Some(raw) if !raw.trim().is_empty() => {
+            let v: Value = serde_json::from_str(raw)
+                .map_err(|err| format!("invalid JSON in {cli} settings: {err}"))?;
+            v.as_object()
+                .cloned()
+                .ok_or_else(|| format!("expected top-level JSON object in {cli} settings"))?
+        }
+        _ => Map::new(),
+    };
+
+    let command = format_statusline_command(cli, bin_str);
+    let status_line = match cli {
+        CliKind::Agy => json!({
+            "type": "command",
+            "command": command,
+            "padding": 0,
+            "enabled": true,
+            "stack_with_default": false
+        }),
+        CliKind::Claude => json!({
+            "type": "command",
+            "command": command,
+            "padding": 0
+        }),
+        CliKind::Gemini | CliKind::Codex => unreachable!(),
+    };
+
+    root.insert("statusLine".to_string(), status_line);
+    let mut pretty = serde_json::to_string_pretty(&Value::Object(root))
+        .map_err(|err| format!("failed to serialize JSON settings: {err}"))?;
+    pretty.push('\n');
+    Ok(pretty)
+}
+
+fn ensure_table_mut<'a>(doc: &'a mut DocumentMut, key: &str, implicit: bool) -> &'a mut Table {
+    if !doc.contains_key(key) {
+        let mut tbl = Table::new();
+        tbl.set_implicit(implicit);
+        doc[key] = Item::Table(tbl);
+    } else if let Some(inline) = doc[key].as_inline_table().cloned() {
+        let mut tbl = inline.into_table();
+        tbl.set_implicit(implicit);
+        doc[key] = Item::Table(tbl);
+    } else if !doc[key].is_table() {
+        let mut tbl = Table::new();
+        tbl.set_implicit(implicit);
+        doc[key] = Item::Table(tbl);
+    }
+    doc[key].as_table_mut().expect("table ensured")
+}
+
+fn patch_codex_toml(existing: Option<&str>, bin_str: &str) -> Result<String, String> {
+    let mut doc: DocumentMut = match existing {
+        Some(raw) if !raw.trim().is_empty() => raw
+            .parse::<DocumentMut>()
+            .map_err(|err| format!("invalid Codex config.toml: {err}"))?,
+        _ => DocumentMut::new(),
+    };
+
+    let features = ensure_table_mut(&mut doc, "features", false);
+    features["tui_extensions_statusline"] = value(true);
+
+    let servers = ensure_table_mut(&mut doc, "mcp_servers", true);
+    if !servers.contains_key("omniline") {
+        servers["omniline"] = Item::Table(Table::new());
+    } else if let Some(inline) = servers["omniline"].as_inline_table().cloned() {
+        servers["omniline"] = Item::Table(inline.into_table());
+    } else if !servers["omniline"].is_table() {
+        servers["omniline"] = Item::Table(Table::new());
+    }
+
+    let omniline_tbl = servers["omniline"]
+        .as_table_mut()
+        .expect("omniline mcp table ensured");
+    omniline_tbl["command"] = value(bin_str);
+    let mut args = Array::new();
+    args.push("mcp");
+    args.push("codex");
+    omniline_tbl["args"] = Item::Value(TomlValue::Array(args));
+
+    Ok(doc.to_string())
+}
+
+fn create_backup(path: &Path, contents: &str, env: &dyn RuntimeEnv) -> Result<PathBuf, String> {
+    let resolved = match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        }
+        _ => path.to_path_buf(),
+    };
+    let ts = system_time_to_unix(env.now()).max(0);
+    let parent = resolved.parent().unwrap_or_else(|| Path::new("."));
+    let base = resolved
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+
+    for seq in 0u32..100 {
+        let name = if seq == 0 {
+            format!("{base}.omniline-backup-{ts}.bak")
+        } else {
+            format!("{base}.omniline-backup-{ts}-{seq}.bak")
+        };
+        let candidate = parent.join(name);
+        match write_file_create_new_with_mode(&candidate, contents, Some(0o600)) {
+            Ok(()) => return Ok(candidate),
+            Err(msg) if msg.contains("already exists") => continue,
+            Err(msg) => return Err(msg),
+        }
+    }
+    Err("failed to allocate unique backup filename".to_string())
+}
+
+pub fn run_uninstall<W: Write, E: Write>(
+    opts: &UninstallOptions,
+    stdout: &mut W,
+    stderr: &mut E,
+    env: &dyn RuntimeEnv,
+) -> i32 {
+    let targets = if !opts.clis.is_empty() {
+        opts.clis.clone()
+    } else if opts.all {
+        ALL_CLIS.to_vec()
+    } else {
+        detected_clis(env)
+    };
+
+    if targets.is_empty() {
+        let _ = writeln!(stdout, "No supported CLIs found to uninstall.");
+        return 0;
+    }
+
+    for cli in targets {
+        let path = match host_config_path(cli, env) {
+            Ok(p) => p,
+            Err(msg) => {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                return 1;
+            }
+        };
+
+        if opts.restore_backup
+            && let Some(backup) = find_latest_backup(&path)
+        {
+            if opts.dry_run {
+                let _ = writeln!(
+                    stdout,
+                    "[{cli}] would restore {} from {}",
+                    path.display(),
+                    backup.display()
+                );
+                continue;
+            }
+            let raw = match std::fs::read_to_string(&backup) {
+                Ok(s) => s,
+                Err(err) => {
+                    let _ = writeln!(
+                        stderr,
+                        "omniline: failed to read backup {}: {err}",
+                        backup.display()
+                    );
+                    return 1;
+                }
+            };
+            if let Err(msg) = write_file_preserving_target(&path, &raw, true) {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                return 1;
+            }
+            let _ = writeln!(
+                stdout,
+                "[{cli}] restored {} from {}",
+                path.display(),
+                backup.display()
+            );
+            continue;
+        }
+
+        if !path.exists() {
+            continue;
+        }
+
+        let existing = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(err) => {
+                let _ = writeln!(stderr, "omniline: failed to read {}: {err}", path.display());
+                return 1;
+            }
+        };
+
+        let updated = match cli {
+            CliKind::Codex => unpatch_codex_toml(&existing),
+            CliKind::Agy | CliKind::Claude | CliKind::Gemini => {
+                unpatch_json_settings(&existing, cli, env)
+            }
+        };
+
+        match updated {
+            Ok(Some(new_content)) => {
+                if opts.dry_run {
+                    let _ = writeln!(stdout, "[{cli}] would clean {}", path.display());
+                } else if let Err(msg) = write_file_preserving_target(&path, &new_content, true) {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                } else {
+                    let _ = writeln!(
+                        stdout,
+                        "[{cli}] removed omniline wiring from {}",
+                        path.display()
+                    );
+                }
+            }
+            Ok(None) => {
+                let _ = writeln!(stdout, "[{cli}] no omniline entry in {}", path.display());
+            }
+            Err(msg) => {
+                let _ = writeln!(stderr, "omniline: failed for {cli}: {msg}");
+                return 1;
+            }
+        }
+    }
+
+    0
+}
+
+fn find_latest_backup(path: &Path) -> Option<PathBuf> {
+    let resolved = match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        }
+        _ => path.to_path_buf(),
+    };
+    let parent = resolved.parent()?;
+    let base = resolved.file_name()?.to_str()?;
+    let prefix = format!("{base}.omniline-backup-");
+    let mut matches: Vec<(u64, u32, PathBuf)> = Vec::new();
+    let entries = std::fs::read_dir(parent).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if let Some((ts, seq)) = parse_backup_order(name, &prefix) {
+            matches.push((ts, seq, p));
+        }
+    }
+    matches.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    matches.pop().map(|(_, _, p)| p)
+}
+
+fn parse_backup_order(filename: &str, prefix: &str) -> Option<(u64, u32)> {
+    let rest = filename.strip_prefix(prefix)?.strip_suffix(".bak")?;
+    if let Some((ts_str, seq_str)) = rest.split_once('-') {
+        Some((ts_str.parse().ok()?, seq_str.parse().ok()?))
+    } else {
+        Some((rest.parse().ok()?, 0))
+    }
+}
+
+fn unpatch_json_settings(
+    existing: &str,
+    cli: CliKind,
+    env: &dyn RuntimeEnv,
+) -> Result<Option<String>, String> {
+    let mut val = serde_json::from_str::<Value>(existing)
+        .map_err(|err| format!("invalid JSON in {cli} settings: {err}"))?;
+    let Some(obj) = val.as_object_mut() else {
+        return Err(format!("expected top-level JSON object in {cli} settings"));
+    };
+    let is_omniline = obj
+        .get("statusLine")
+        .and_then(|sl| sl.get("command"))
+        .and_then(Value::as_str)
+        .is_some_and(|cmd| is_owned_statusline_command(cmd, cli, env));
+    if !is_omniline {
+        return Ok(None);
+    }
+    obj.remove("statusLine");
+    let mut pretty = serde_json::to_string_pretty(&val)
+        .map_err(|err| format!("failed to serialize JSON settings: {err}"))?;
+    pretty.push('\n');
+    Ok(Some(pretty))
+}
+
+fn unpatch_codex_toml(existing: &str) -> Result<Option<String>, String> {
+    let mut doc = existing
+        .parse::<DocumentMut>()
+        .map_err(|err| format!("invalid Codex config.toml: {err}"))?;
+    let mut changed = false;
+
+    if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_mut)
+        && servers.remove("omniline").is_some()
+    {
+        changed = true;
+        if servers.is_empty() {
+            doc.remove("mcp_servers");
+        }
+    } else if let Some(inline) = doc
+        .get_mut("mcp_servers")
+        .and_then(Item::as_inline_table_mut)
+        && inline.remove("omniline").is_some()
+    {
+        changed = true;
+        if inline.is_empty() {
+            doc.remove("mcp_servers");
+        }
+    }
+
+    if changed {
+        Ok(Some(doc.to_string()))
+    } else {
+        Ok(None)
+    }
+}

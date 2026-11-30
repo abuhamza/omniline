@@ -369,30 +369,53 @@ pub fn resolve_config_path(
 }
 
 pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent()
+    write_file_preserving_target(path, content, false)
+}
+
+/// Atomically write `content` to `path`, resolving symlinks so symlinked files are updated in-place,
+/// creating temp files with private permissions on Unix, and preserving existing file permissions.
+pub fn write_file_preserving_target(
+    path: &Path,
+    content: &str,
+    private_mode: bool,
+) -> Result<(), String> {
+    let target = match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)
+            .map_err(|err| format!("failed to resolve symlink {}: {err}", path.display()))?,
+        _ => path.to_path_buf(),
+    };
+
+    if let Some(parent) = target.parent()
         && !parent.as_os_str().is_empty()
     {
         std::fs::create_dir_all(parent)
             .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
     }
-    let parent = path
+    let parent = target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let base_name = path
+    let base_name = target
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("config.toml");
+
+    let existing_perms = std::fs::metadata(&target).ok().map(|m| m.permissions());
 
     let mut tmp = None;
     for _ in 0..32 {
         let seq = CONFIG_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
         let candidate = parent.join(format!(".{base_name}.{}.{}.tmp", std::process::id(), seq));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
         {
+            use std::os::unix::fs::OpenOptionsExt;
+            if private_mode || existing_perms.is_some() {
+                opts.mode(0o600);
+            }
+        }
+        match opts.open(&candidate) {
             Ok(mut file) => {
                 use std::io::Write;
                 if let Err(err) = file
@@ -404,6 +427,9 @@ pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String>
                         "failed to write temp config {}: {err}",
                         candidate.display()
                     ));
+                }
+                if let Some(perms) = &existing_perms {
+                    let _ = std::fs::set_permissions(&candidate, perms.clone());
                 }
                 tmp = Some(candidate);
                 break;
@@ -419,11 +445,11 @@ pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String>
     }
 
     let tmp = tmp.ok_or_else(|| "failed to allocate exclusive temp config path".to_string())?;
-    if let Err(err) = std::fs::rename(&tmp, path) {
+    if let Err(err) = std::fs::rename(&tmp, &target) {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!(
             "failed to move config into {}: {err}",
-            path.display()
+            target.display()
         ));
     }
     Ok(())
@@ -431,6 +457,14 @@ pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String>
 
 /// Atomically create a new config file without overwriting any existing file or symlink.
 pub fn write_config_create_new(path: &Path, content: &str) -> Result<(), String> {
+    write_file_create_new_with_mode(path, content, None)
+}
+
+pub fn write_file_create_new_with_mode(
+    path: &Path,
+    content: &str,
+    mode_override: Option<u32>,
+) -> Result<(), String> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -438,20 +472,26 @@ pub fn write_config_create_new(path: &Path, content: &str) -> Result<(), String>
             .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
     }
     use std::io::Write;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|err| {
-            if err.kind() == std::io::ErrorKind::AlreadyExists {
-                format!(
-                    "config already exists at {} (pass --force to overwrite)",
-                    path.display()
-                )
-            } else {
-                format!("failed to create config {}: {err}", path.display())
-            }
-        })?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    if let Some(mode) = mode_override {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(mode);
+    }
+    #[cfg(not(unix))]
+    let _ = mode_override;
+
+    let mut file = opts.open(path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "config already exists at {} (pass --force to overwrite)",
+                path.display()
+            )
+        } else {
+            format!("failed to create config {}: {err}", path.display())
+        }
+    })?;
     file.write_all(content.as_bytes())
         .and_then(|_| file.sync_all())
         .map_err(|err| format!("failed to write config {}: {err}", path.display()))

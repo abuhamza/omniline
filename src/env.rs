@@ -8,6 +8,27 @@ pub trait RuntimeEnv: Sync {
     fn cache_dir(&self) -> Option<PathBuf>;
     fn current_dir(&self) -> Option<PathBuf>;
     fn env_var(&self, key: &str) -> Option<String>;
+
+    fn binary_path(&self) -> Option<PathBuf> {
+        std::env::current_exe().ok()
+    }
+
+    fn is_in_path(&self, bin: &str) -> bool {
+        let Some(path_var) = self.env_var("PATH") else {
+            return false;
+        };
+        std::env::split_paths(&path_var).any(|dir| {
+            let candidate = dir.join(bin);
+            #[cfg(windows)]
+            {
+                candidate.is_file() || dir.join(format!("{bin}.exe")).is_file()
+            }
+            #[cfg(not(windows))]
+            {
+                candidate.is_file()
+            }
+        })
+    }
 }
 
 pub struct SystemEnv;

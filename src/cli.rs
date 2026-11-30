@@ -92,6 +92,52 @@ pub enum Command {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Safely wire omniline into detected AI coding CLIs with backups
+    Install {
+        /// Install into all detected CLIs without prompting
+        #[arg(long)]
+        all: bool,
+
+        /// Target specific CLI(s) (repeatable)
+        #[arg(long, value_enum)]
+        cli: Vec<CliKind>,
+
+        /// Preview planned mutations without modifying host config files
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Override the binary path written into host CLI configs
+        #[arg(long)]
+        binary: Option<PathBuf>,
+
+        /// Automatically import a detected ccstatusline config if no omniline config exists
+        #[arg(long)]
+        import_ccstatusline: bool,
+    },
+    /// Remove omniline wiring or restore backups from host CLIs
+    Uninstall {
+        /// Uninstall from all CLIs without prompting
+        #[arg(long)]
+        all: bool,
+
+        /// Target specific CLI(s) (repeatable)
+        #[arg(long, value_enum)]
+        cli: Vec<CliKind>,
+
+        /// Restore the most recent timestamped omniline backup when available
+        #[arg(long)]
+        restore_backup: bool,
+
+        /// Preview removals without modifying host config files
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Diagnose omniline configuration, host CLI wiring, and render latency
+    Doctor {
+        /// Path to an explicit TOML configuration file
+        #[arg(long)]
+        config: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
