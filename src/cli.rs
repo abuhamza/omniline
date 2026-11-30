@@ -77,6 +77,43 @@ pub enum Command {
         #[arg(long)]
         preset: Option<String>,
     },
+    /// Import configuration from another statusline tool
+    Import {
+        #[command(subcommand)]
+        source: ImportSource,
+    },
+    /// Capture and sanitize an incoming CLI stdin payload as a shareable JSON fixture
+    Capture {
+        /// Source CLI that produced the payload
+        #[arg(long, value_enum)]
+        cli: CliKind,
+
+        /// Destination file path (defaults to $XDG_CACHE_HOME/omniline/captures/<cli>-<ts>.json)
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ImportSource {
+    /// Migrate an existing ccstatusline JSON configuration into omniline TOML
+    Ccstatusline {
+        /// Path to ccstatusline JSON config (auto-detected if omitted)
+        #[arg(long)]
+        path: Option<PathBuf>,
+
+        /// Target omniline config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
+        #[arg(long)]
+        config: Option<PathBuf>,
+
+        /// Print translated TOML to stdout without writing config.toml
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Overwrite an existing omniline config.toml
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

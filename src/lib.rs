@@ -1,9 +1,11 @@
 pub mod adapters;
 pub mod cache;
+pub mod capture;
 pub mod cli;
 pub mod config;
 pub mod enrich;
 pub mod env;
+pub mod import;
 pub mod mcp;
 pub mod model;
 pub mod presets;
@@ -19,12 +21,14 @@ use std::io::{BufRead, Write};
 use clap::Parser;
 
 use crate::adapters::{ParseOutcome, parse_payload};
-use crate::cli::{Cli, Command, McpTarget, PresetAction};
+use crate::capture::capture_to_disk;
+use crate::cli::{Cli, Command, ImportSource, McpTarget, PresetAction};
 use crate::config::{
     Config, load_config, resolve_config_path, write_config_atomically, write_config_create_new,
 };
 use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
+use crate::import::import_ccstatusline_file;
 use crate::presets::{BUILTIN_PRESETS, find_active_custom_commands, load_preset_toml};
 use crate::preview::{ALL_CLIS, render_preview_for_cli};
 use crate::render::{render_fallback_styled, render_snapshot};
@@ -248,6 +252,73 @@ where
                 let _ = writeln!(stdout, "{rendered}");
             }
             0
+        }
+        Command::Import { source } => match source {
+            ImportSource::Ccstatusline {
+                path,
+                config: config_path,
+                dry_run,
+                force,
+            } => {
+                let (src, outcome) = match import_ccstatusline_file(path.as_deref(), env) {
+                    Ok(res) => res,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                };
+                for warning in &outcome.warnings {
+                    let _ = writeln!(stderr, "omniline warning: {warning}");
+                }
+                if dry_run {
+                    let _ = write!(stdout, "{}", outcome.toml);
+                    return 0;
+                }
+                let dest = match resolve_config_path(config_path.as_deref(), env) {
+                    Ok(p) => p,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                };
+                let write_res = if force {
+                    write_config_atomically(&dest, &outcome.toml)
+                } else {
+                    write_config_create_new(&dest, &outcome.toml)
+                };
+                if let Err(msg) = write_res {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                }
+                let _ = writeln!(
+                    stdout,
+                    "Imported ccstatusline config from {} to {}",
+                    src.display(),
+                    dest.display()
+                );
+                0
+            }
+        },
+        Command::Capture { cli, output } => {
+            let mut raw = String::new();
+            if let Err(err) = stdin.read_to_string(&mut raw) {
+                let _ = writeln!(stderr, "omniline: failed to read stdin: {err}");
+                return 1;
+            }
+            match capture_to_disk(cli, &raw, output.as_deref(), env) {
+                Ok(dest) => {
+                    let _ = writeln!(
+                        stdout,
+                        "Captured sanitized {cli} fixture to {}",
+                        dest.display()
+                    );
+                    0
+                }
+                Err(msg) => {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    1
+                }
+            }
         }
     }
 }
