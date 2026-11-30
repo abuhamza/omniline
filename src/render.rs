@@ -260,6 +260,12 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
     *spans = out;
 }
 
+fn sanitize_display_text(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !c.is_control() || c == ' ')
+        .collect()
+}
+
 fn emit_span(
     out: &mut String,
     span: &StyledSpan,
@@ -267,11 +273,12 @@ fn emit_span(
     palette: &ThemePalette,
     depth: EffectiveColorDepth,
 ) {
-    if span.text.is_empty() {
+    let safe_text = sanitize_display_text(&span.text);
+    if safe_text.is_empty() {
         return;
     }
     if depth == EffectiveColorDepth::None {
-        out.push_str(&span.text);
+        out.push_str(&safe_text);
         return;
     }
 
@@ -291,12 +298,12 @@ fn emit_span(
     }
 
     if codes.is_empty() {
-        out.push_str(&span.text);
+        out.push_str(&safe_text);
     } else {
         out.push_str("\x1b[");
         out.push_str(&codes.join(";"));
         out.push('m');
-        out.push_str(&span.text);
+        out.push_str(&safe_text);
         out.push_str(ANSI_RESET);
     }
 }

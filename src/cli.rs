@@ -36,6 +36,66 @@ pub enum Command {
         #[command(subcommand)]
         target: McpTarget,
     },
+    /// Scaffold a documented TOML configuration file
+    Init {
+        /// Path to write the config file (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
+        #[arg(long)]
+        config: Option<PathBuf>,
+
+        /// Built-in preset name to initialize from (default: default)
+        #[arg(long, default_value = "default")]
+        preset: String,
+
+        /// Overwrite an existing configuration file
+        #[arg(long)]
+        force: bool,
+
+        /// Allow initializing from a preset containing enabled [custom.*] shell commands
+        #[arg(long)]
+        allow_custom_commands: bool,
+    },
+    /// Manage built-in and shareable TOML presets
+    Preset {
+        #[command(subcommand)]
+        action: PresetAction,
+    },
+    /// Render active configuration against built-in sample payloads
+    Preview {
+        /// Preview a single CLI (defaults to all supported CLIs)
+        #[arg(long, value_enum)]
+        cli: Option<CliKind>,
+
+        /// Simulated terminal width in columns
+        #[arg(long)]
+        width: Option<u16>,
+
+        /// Path to an explicit TOML configuration file
+        #[arg(long)]
+        config: Option<PathBuf>,
+
+        /// Preview a built-in preset or external TOML preset file without saving
+        #[arg(long)]
+        preset: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PresetAction {
+    /// List curated built-in presets
+    List,
+    /// Apply a built-in preset name or external TOML preset file
+    Apply {
+        /// Built-in preset name or path to a .toml preset file
+        target: String,
+
+        /// Target config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
+        #[arg(long)]
+        config: Option<PathBuf>,
+
+        /// Allow applying a preset containing enabled [custom.*] shell commands
+        #[arg(long)]
+        allow_custom_commands: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

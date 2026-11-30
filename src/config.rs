@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
 use crate::env::RuntimeEnv;
 use crate::model::CliKind;
 use crate::theme::{ColorDepth, ThemeName};
+
+static CONFIG_WRITE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -350,6 +353,108 @@ impl Default for ModeWidgetConfig {
             color: None,
         }
     }
+}
+
+pub fn resolve_config_path(
+    explicit_path: Option<&Path>,
+    env: &dyn RuntimeEnv,
+) -> Result<PathBuf, String> {
+    match explicit_path {
+        Some(p) => Ok(p.to_path_buf()),
+        None => env
+            .config_dir()
+            .map(|dir| dir.join("config.toml"))
+            .ok_or_else(|| "unable to determine omniline config directory".to_string()),
+    }
+}
+
+pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let base_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.toml");
+
+    let mut tmp = None;
+    for _ in 0..32 {
+        let seq = CONFIG_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".{base_name}.{}.{}.tmp", std::process::id(), seq));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                use std::io::Write;
+                if let Err(err) = file
+                    .write_all(content.as_bytes())
+                    .and_then(|_| file.sync_all())
+                {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(format!(
+                        "failed to write temp config {}: {err}",
+                        candidate.display()
+                    ));
+                }
+                tmp = Some(candidate);
+                break;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => {
+                return Err(format!(
+                    "failed to create temp config {}: {err}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+
+    let tmp = tmp.ok_or_else(|| "failed to allocate exclusive temp config path".to_string())?;
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!(
+            "failed to move config into {}: {err}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Atomically create a new config file without overwriting any existing file or symlink.
+pub fn write_config_create_new(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
+    }
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|err| {
+            if err.kind() == std::io::ErrorKind::AlreadyExists {
+                format!(
+                    "config already exists at {} (pass --force to overwrite)",
+                    path.display()
+                )
+            } else {
+                format!("failed to create config {}: {err}", path.display())
+            }
+        })?;
+    file.write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|err| format!("failed to write config {}: {err}", path.display()))
 }
 
 pub fn load_config(explicit_path: Option<&Path>, env: &dyn RuntimeEnv) -> Result<Config, String> {

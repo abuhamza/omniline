@@ -6,6 +6,8 @@ pub mod enrich;
 pub mod env;
 pub mod mcp;
 pub mod model;
+pub mod presets;
+pub mod preview;
 pub mod render;
 pub mod theme;
 pub mod time_util;
@@ -17,10 +19,14 @@ use std::io::{BufRead, Write};
 use clap::Parser;
 
 use crate::adapters::{ParseOutcome, parse_payload};
-use crate::cli::{Cli, Command, McpTarget};
-use crate::config::{Config, load_config};
+use crate::cli::{Cli, Command, McpTarget, PresetAction};
+use crate::config::{
+    Config, load_config, resolve_config_path, write_config_atomically, write_config_create_new,
+};
 use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
+use crate::presets::{BUILTIN_PRESETS, find_active_custom_commands, load_preset_toml};
+use crate::preview::{ALL_CLIS, render_preview_for_cli};
 use crate::render::{render_fallback_styled, render_snapshot};
 use crate::time_util::system_time_to_unix;
 
@@ -108,5 +114,140 @@ where
                 mcp::serve_codex(stdin, stdout, stderr, config.as_deref(), env)
             }
         },
+        Command::Init {
+            config: config_path,
+            preset,
+            force,
+            allow_custom_commands,
+        } => {
+            let dest = match resolve_config_path(config_path.as_deref(), env) {
+                Ok(p) => p,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                }
+            };
+            let (label, content, parsed_cfg) = match load_preset_toml(&preset) {
+                Ok(v) => v,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                }
+            };
+            let custom_cmds = find_active_custom_commands(&parsed_cfg);
+            if !custom_cmds.is_empty() && !allow_custom_commands {
+                let _ = writeln!(
+                    stderr,
+                    "omniline: preset '{label}' defines enabled shell commands ({}); re-run with --allow-custom-commands after reviewing the file",
+                    custom_cmds.join(", ")
+                );
+                return 1;
+            }
+            let write_res = if force {
+                write_config_atomically(&dest, &content)
+            } else {
+                write_config_create_new(&dest, &content)
+            };
+            if let Err(msg) = write_res {
+                let _ = writeln!(stderr, "omniline: {msg}");
+                return 1;
+            }
+            let _ = writeln!(
+                stdout,
+                "Initialized omniline config ({label}) at {}",
+                dest.display()
+            );
+            0
+        }
+        Command::Preset { action } => match action {
+            PresetAction::List => {
+                for preset in BUILTIN_PRESETS {
+                    let _ = writeln!(stdout, "{:<12} {}", preset.name, preset.description);
+                }
+                0
+            }
+            PresetAction::Apply {
+                target,
+                config: config_path,
+                allow_custom_commands,
+            } => {
+                let dest = match resolve_config_path(config_path.as_deref(), env) {
+                    Ok(p) => p,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                };
+                let (label, content, parsed_cfg) = match load_preset_toml(&target) {
+                    Ok(v) => v,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                };
+                let custom_cmds = find_active_custom_commands(&parsed_cfg);
+                if !custom_cmds.is_empty() && !allow_custom_commands {
+                    let _ = writeln!(
+                        stderr,
+                        "omniline: preset '{label}' defines enabled shell commands ({}); re-run with --allow-custom-commands after reviewing the file",
+                        custom_cmds.join(", ")
+                    );
+                    return 1;
+                }
+                if let Err(msg) = write_config_atomically(&dest, &content) {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                }
+                let _ = writeln!(stdout, "Applied preset '{label}' to {}", dest.display());
+                0
+            }
+        },
+        Command::Preview {
+            cli,
+            width,
+            config: config_path,
+            preset,
+        } => {
+            let config = if let Some(preset_target) = preset.as_deref() {
+                match load_preset_toml(preset_target) {
+                    Ok((_, _, cfg)) => cfg,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                }
+            } else {
+                match load_config(config_path.as_deref(), env) {
+                    Ok(cfg) => cfg,
+                    Err(msg) => {
+                        let _ = writeln!(stderr, "omniline: {msg}");
+                        return 1;
+                    }
+                }
+            };
+
+            let now_unix = system_time_to_unix(env.now());
+            let effective_width = width.or(Some(120));
+            let targets: Vec<_> = match cli {
+                Some(c) => vec![c],
+                None => ALL_CLIS.to_vec(),
+            };
+
+            for (idx, target) in targets.iter().enumerate() {
+                if targets.len() > 1 {
+                    if idx > 0 {
+                        let _ = writeln!(stdout);
+                    }
+                    let _ = writeln!(stdout, "=== {target} ===");
+                }
+                let (rendered, warning) =
+                    render_preview_for_cli(*target, &config, env, effective_width, now_unix);
+                if let Some(msg) = warning {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                }
+                let _ = writeln!(stdout, "{rendered}");
+            }
+            0
+        }
     }
 }
