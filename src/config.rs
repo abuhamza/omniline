@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::env::RuntimeEnv;
+use crate::model::CliKind;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -11,6 +13,8 @@ pub struct Config {
     pub git_cache_ttl_seconds: u64,
     pub lines: Vec<Vec<String>>,
     pub widgets: WidgetsConfig,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub overrides: BTreeMap<String, toml::Table>,
 }
 
 impl Default for Config {
@@ -27,10 +31,52 @@ impl Default for Config {
                     "git_diff".to_string(),
                     "tokens".to_string(),
                 ],
-                vec!["quota".to_string(), "context_bar".to_string()],
+                vec![
+                    "quota".to_string(),
+                    "cost".to_string(),
+                    "session_clock".to_string(),
+                    "context_bar".to_string(),
+                ],
                 vec!["repo".to_string()],
             ],
             widgets: WidgetsConfig::default(),
+            overrides: BTreeMap::new(),
+        }
+    }
+}
+
+impl Config {
+    pub fn resolve_for_cli(&self, cli: Option<CliKind>) -> Result<Self, String> {
+        let Some(kind) = cli else {
+            return Ok(self.clone());
+        };
+        let key = kind.to_string();
+        let Some(overlay) = self.overrides.get(&key) else {
+            return Ok(self.clone());
+        };
+
+        let mut base_val = toml::Value::try_from(self)
+            .map_err(|err| format!("failed to serialize base config: {err}"))?;
+        if let Some(base_table) = base_val.as_table_mut() {
+            let mut sanitized = overlay.clone();
+            sanitized.remove("overrides");
+            merge_toml_tables(base_table, &sanitized);
+        }
+        base_val
+            .try_into()
+            .map_err(|err| format!("invalid [overrides.{key}] configuration: {err}"))
+    }
+}
+
+fn merge_toml_tables(base: &mut toml::Table, overlay: &toml::Table) {
+    for (k, v) in overlay {
+        match (base.get_mut(k), v) {
+            (Some(toml::Value::Table(base_sub)), toml::Value::Table(overlay_sub)) => {
+                merge_toml_tables(base_sub, overlay_sub);
+            }
+            _ => {
+                base.insert(k.clone(), v.clone());
+            }
         }
     }
 }
@@ -42,6 +88,9 @@ pub struct WidgetsConfig {
     pub context_bar: ContextBarWidgetConfig,
     pub tokens: TokensWidgetConfig,
     pub quota: QuotaWidgetConfig,
+    pub cost: CostWidgetConfig,
+    pub session_clock: SessionClockWidgetConfig,
+    pub cli: CliWidgetConfig,
     pub git_branch: GitBranchWidgetConfig,
     pub git_diff: GitDiffWidgetConfig,
     pub repo: RepoWidgetConfig,
@@ -49,6 +98,27 @@ pub struct WidgetsConfig {
     pub cwd: CwdWidgetConfig,
     pub agent_state: AgentStateWidgetConfig,
     pub mode: ModeWidgetConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CostWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionClockWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CliWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

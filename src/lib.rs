@@ -71,8 +71,15 @@ where
             let now_unix = system_time_to_unix(env.now());
             let output = match parse_payload(cli, &raw) {
                 ParseOutcome::Parsed(snapshot) => {
-                    let workspace = enrich_workspace(&snapshot, &config, env, now_unix);
-                    render_snapshot(&snapshot, &workspace, &config, now_unix)
+                    let effective_config = match config.resolve_for_cli(snapshot.cli) {
+                        Ok(cfg) => cfg,
+                        Err(msg) => {
+                            let _ = writeln!(stderr, "omniline: {msg}");
+                            config.clone()
+                        }
+                    };
+                    let workspace = enrich_workspace(&snapshot, &effective_config, env, now_unix);
+                    render_snapshot(&snapshot, &workspace, &effective_config, now_unix)
                 }
                 ParseOutcome::EmptyOrNull => render_fallback("waiting"),
                 ParseOutcome::Malformed => render_fallback("invalid payload"),

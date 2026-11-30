@@ -1,0 +1,43 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "sess-claude-001",
+  "transcript_path": "",
+  "cwd": "/tmp/claude-demo",
+  "model": {
+    "id": "claude-opus-4-6",
+    "display_name": "Claude Opus 4.6"
+  },
+  "effort": {
+    "level": "high"
+  },
+  "workspace": {
+    "current_dir": "/tmp/claude-demo",
+    "project_dir": "/tmp/claude-demo"
+  },
+  "version": "2.1.33",
+  "cost": {
+    "total_cost_usd": 1.42,
+    "total_duration_ms": 540000
+  },
+  "context_window": {
+    "total_input_tokens": 92000,
+    "total_output_tokens": 11500,
+    "context_window_size": 200000,
+    "used_percentage": 46.0,
+    "current_usage": {
+      "input_tokens": 52000,
+      "cache_read_input_tokens": 38000,
+      "cache_creation_input_tokens": 2000
+    }
+  },
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": 60.0,
+      "resets_at": 1796014800
+    },
+    "seven_day": {
+      "used_percentage": 22.0,
+      "resets_at": 1796515200
+    }
+  }
+}

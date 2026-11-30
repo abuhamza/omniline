@@ -1,10 +1,12 @@
 pub mod git;
+pub mod transcript;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::cache::TtlCache;
 use crate::config::Config;
 use crate::enrich::git::{GitInfo, query_git_info};
+use crate::enrich::transcript::read_transcript_start_unix;
 use crate::env::RuntimeEnv;
 use crate::model::SessionSnapshot;
 
@@ -13,6 +15,7 @@ pub struct WorkspaceInfo {
     pub cwd: Option<PathBuf>,
     pub home_dir: Option<PathBuf>,
     pub git: Option<GitInfo>,
+    pub transcript_start_unix: Option<i64>,
 }
 
 pub fn enrich_workspace(
@@ -55,5 +58,22 @@ pub fn enrich_workspace(
         None
     };
 
-    WorkspaceInfo { cwd, home_dir, git }
+    let needs_session_clock = !config.widgets.session_clock.disabled
+        && config.lines.iter().flatten().any(|w| w == "session_clock")
+        && snapshot.session_duration_ms.is_none()
+        && snapshot.session_start_unix.is_none();
+
+    let transcript_start_unix =
+        if needs_session_clock && let Some(path) = snapshot.transcript_path.as_deref() {
+            read_transcript_start_unix(Path::new(path))
+        } else {
+            None
+        };
+
+    WorkspaceInfo {
+        cwd,
+        home_dir,
+        git,
+        transcript_start_unix,
+    }
 }

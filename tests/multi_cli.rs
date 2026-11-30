@@ -1,0 +1,267 @@
+mod common;
+
+use common::{TestEnv, run_cli, strip_ansi};
+
+const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
+const CLAUDE_FIXTURE: &str = include_str!("fixtures/claude-payload-sample.json");
+const GEMINI_CAMEL_FIXTURE: &str = include_str!("fixtures/gemini-payload-camel.json");
+const GEMINI_SNAKE_FIXTURE: &str = include_str!("fixtures/gemini-payload-snake.json");
+
+#[test]
+fn claude_adapter_renders_cost_unified_quota_pacing_session_clock_and_cli_badge() {
+    let env = TestEnv::new();
+    // 2026-11-30T01:00:00Z = 1_796_000_400; 5h resets_at = 1_796_014_800 (4h remaining, 20% elapsed, 60% used -> over-pace!)
+    env.set_now_unix(1_796_000_400);
+    env.write_config(
+        r#"
+lines = [
+  ["cli", "model", "mode", "tokens"],
+  ["quota", "cost", "session_clock", "context_bar"]
+]
+"#,
+    );
+
+    let res = run_cli(&["render", "--cli", "claude"], CLAUDE_FIXTURE, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let plain = strip_ansi(&res.stdout);
+    let lines: Vec<&str> = plain.lines().collect();
+    assert_eq!(lines.len(), 2, "got: {lines:?}");
+
+    // mode is absent in Claude Code and must hide cleanly without dangling separators
+    assert!(
+        lines[0].contains("[claude]"),
+        "missing cli badge: {}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains("Claude Opus 4.6 (high)"),
+        "missing model/effort: {}",
+        lines[0]
+    );
+    assert!(
+        lines[0].contains("↓92.0k ↑11.5k ⚡38.0k"),
+        "missing tokens: {}",
+        lines[0]
+    );
+    assert!(
+        !lines[0].contains("|  |"),
+        "dangling separator from absent mode: {}",
+        lines[0]
+    );
+
+    assert!(
+        lines[1].contains("5h 60% ↻4h00m ▲pace"),
+        "missing Claude 5h quota with pacing: {}",
+        lines[1]
+    );
+    assert!(
+        lines[1].contains("wk 22%"),
+        "missing Claude weekly quota: {}",
+        lines[1]
+    );
+    assert!(lines[1].contains("$1.42"), "missing cost: {}", lines[1]);
+    assert!(
+        lines[1].contains("⏱ 9m"),
+        "missing session_clock (540s = 9m): {}",
+        lines[1]
+    );
+    assert!(
+        lines[1].contains("Context: [███████░░░░░░░░░] 92.0k/200.0k (46%)"),
+        "missing context bar: {}",
+        lines[1]
+    );
+}
+
+#[test]
+fn session_clock_reads_local_transcript_start_timestamp_when_payload_omits_duration() {
+    let env = TestEnv::new();
+    let transcript = env.root.path().join("transcript.jsonl");
+    std::fs::write(
+        &transcript,
+        "{\"type\":\"session_start\",\"timestamp\":\"2026-11-30T00:00:00Z\"}\n{\"type\":\"message\",\"text\":\"hello\"}\n",
+    )
+    .expect("write transcript");
+
+    // Clock at 01:15:00Z -> 1h15m elapsed
+    env.set_now_unix(1_795_996_800 + 4500);
+    env.write_config(r#"lines = [["model", "session_clock"]]"#);
+
+    let payload = serde_json::json!({
+        "hook_event_name": "Status",
+        "transcript_path": transcript.to_string_lossy(),
+        "model": { "id": "claude-sonnet-4-6", "display_name": "Claude Sonnet 4.6" }
+    })
+    .to_string();
+
+    let res = run_cli(&["render", "--cli", "claude"], &payload, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let plain = strip_ansi(&res.stdout);
+    assert_eq!(plain.trim(), "Claude Sonnet 4.6 | ⏱ 1h15m");
+}
+
+#[test]
+fn gemini_adapter_supports_camel_case_and_snake_case_payloads() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [
+  ["cli", "model", "tokens"],
+  ["cost", "context_bar"]
+]
+"#,
+    );
+
+    let camel = run_cli(&["render", "--cli", "gemini"], GEMINI_CAMEL_FIXTURE, &env);
+    assert_eq!(camel.code, 0, "stderr: {}", camel.stderr);
+    let plain_camel = strip_ansi(&camel.stdout);
+    let lines_camel: Vec<&str> = plain_camel.lines().collect();
+    assert_eq!(lines_camel.len(), 2, "got: {lines_camel:?}");
+    assert!(lines_camel[0].contains("[gemini]"));
+    assert!(lines_camel[0].contains("Gemini 2.5 Pro (medium)"));
+    assert!(lines_camel[0].contains("↓310.0k ↑18.5k ⚡20.0k"));
+    assert!(
+        lines_camel[1].starts_with("Context: [█████░░░░░░░░░░░] 320.0k/1.0M (32%)"),
+        "cost should auto-hide cleanly: {}",
+        lines_camel[1]
+    );
+
+    let snake = run_cli(&["render", "--cli", "gemini"], GEMINI_SNAKE_FIXTURE, &env);
+    assert_eq!(snake.code, 0, "stderr: {}", snake.stderr);
+    let plain_snake = strip_ansi(&snake.stdout);
+    assert!(plain_snake.contains("[gemini]"));
+    assert!(plain_snake.contains("Gemini 2.5 Flash"));
+    assert!(plain_snake.contains("↓140.0k ↑9.0k ⚡15.0k"));
+    assert!(plain_snake.contains("150.0k/1.0M (15%)"));
+}
+
+#[test]
+fn auto_detection_identifies_agy_claude_gemini_and_falls_back_on_unknown_schema() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["cli", "model", "cost"]]"#);
+
+    let r_agy = run_cli(&["render"], AGY_FIXTURE, &env);
+    assert_eq!(r_agy.code, 0);
+    assert_eq!(
+        strip_ansi(&r_agy.stdout).trim(),
+        "[agy] | Gemini 3.8 Flash (High)"
+    );
+
+    let r_claude = run_cli(&["render"], CLAUDE_FIXTURE, &env);
+    assert_eq!(r_claude.code, 0);
+    assert_eq!(
+        strip_ansi(&r_claude.stdout).trim(),
+        "[claude] | Claude Opus 4.6 (high) | $1.42"
+    );
+
+    let r_gemini = run_cli(&["render"], GEMINI_CAMEL_FIXTURE, &env);
+    assert_eq!(r_gemini.code, 0);
+    assert_eq!(
+        strip_ansi(&r_gemini.stdout).trim(),
+        "[gemini] | Gemini 2.5 Pro (medium)"
+    );
+
+    let unknown = r#"{"model": {"display_name": "Custom Agent"}}"#;
+    let r_unknown = run_cli(&["render"], unknown, &env);
+    assert_eq!(r_unknown.code, 0);
+    assert_eq!(strip_ansi(&r_unknown.stdout).trim(), "Custom Agent");
+}
+
+#[test]
+fn per_cli_overrides_customize_target_cli_without_affecting_others() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+separator = " | "
+lines = [["cli", "model", "cost"]]
+
+[overrides.claude]
+separator = " :: "
+lines = [["model", "cost"]]
+
+[overrides.claude.widgets.model]
+show_effort = false
+"#,
+    );
+
+    let r_claude = run_cli(&["render", "--cli", "claude"], CLAUDE_FIXTURE, &env);
+    assert_eq!(r_claude.code, 0);
+    assert_eq!(
+        strip_ansi(&r_claude.stdout).trim(),
+        "Claude Opus 4.6 :: $1.42"
+    );
+
+    let r_agy = run_cli(&["render", "--cli", "agy"], AGY_FIXTURE, &env);
+    assert_eq!(r_agy.code, 0);
+    assert_eq!(
+        strip_ansi(&r_agy.stdout).trim(),
+        "[agy] | Gemini 3.8 Flash (High)"
+    );
+}
+
+#[test]
+fn session_clock_reads_multiline_pretty_printed_gemini_transcript() {
+    let env = TestEnv::new();
+    let transcript = env.root.path().join("session.json");
+    std::fs::write(
+        &transcript,
+        "{\n  \"sessionId\": \"gem-1\",\n  \"startTime\": \"2026-11-30T00:00:00Z\",\n  \"messages\": []\n}\n",
+    )
+    .expect("write pretty transcript");
+
+    env.set_now_unix(1_795_996_800 + 1800);
+    env.write_config(r#"lines = [["model", "session_clock"]]"#);
+
+    let payload = serde_json::json!({
+        "model": { "displayName": "Gemini 2.5 Pro" },
+        "transcriptPath": transcript.to_string_lossy()
+    })
+    .to_string();
+
+    let res = run_cli(&["render", "--cli", "gemini"], &payload, &env);
+    assert_eq!(res.code, 0);
+    assert_eq!(strip_ansi(&res.stdout).trim(), "Gemini 2.5 Pro | ⏱ 30m");
+}
+
+#[test]
+fn claude_1m_context_does_not_prematurely_warn_on_exceeds_200k_flag() {
+    let env = TestEnv::new();
+    let payload = r#"{
+        "hook_event_name": "Status",
+        "model": { "id": "claude-opus-4-6", "display_name": "Claude Opus 4.6" },
+        "exceeds_200k_tokens": true,
+        "context_window": {
+            "context_window_size": 1000000,
+            "used_percentage": 22
+        }
+    }"#;
+
+    let res = run_cli(&["render", "--cli", "claude"], payload, &env);
+    assert_eq!(res.code, 0);
+    let plain = strip_ansi(&res.stdout);
+    assert!(
+        !plain.contains("⚠ compact"),
+        "1M Claude session at 22% should not warn compact: {plain}"
+    );
+}
+
+#[test]
+fn invalid_per_cli_override_reports_diagnostic_and_falls_back_cleanly() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [["model"]]
+
+[overrides.claude.widgets.model]
+show_effort = "not-a-bool"
+"#,
+    );
+
+    let res = run_cli(&["render", "--cli", "claude"], CLAUDE_FIXTURE, &env);
+    assert_eq!(res.code, 0);
+    assert!(
+        res.stderr.contains("overrides.claude"),
+        "expected override diagnostic on stderr: {}",
+        res.stderr
+    );
+    assert!(strip_ansi(&res.stdout).contains("Claude Opus 4.6"));
+}

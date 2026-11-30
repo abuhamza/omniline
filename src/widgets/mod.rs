@@ -2,7 +2,7 @@ use std::path::{Component, Path};
 
 use crate::config::Config;
 use crate::enrich::WorkspaceInfo;
-use crate::model::SessionSnapshot;
+use crate::model::{CliKind, SessionSnapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColorToken {
@@ -134,6 +134,11 @@ pub fn render_widget(
         "tokens" => render_tokens(snapshot, config).into_iter().collect(),
         "context_bar" => render_context_bar(snapshot, config).into_iter().collect(),
         "quota" => render_quota(snapshot, config, now_unix),
+        "cost" => render_cost(snapshot, config).into_iter().collect(),
+        "session_clock" => render_session_clock(snapshot, workspace, config, now_unix)
+            .into_iter()
+            .collect(),
+        "cli" => render_cli(snapshot, config).into_iter().collect(),
         "git_branch" => render_git_branch(workspace, config).into_iter().collect(),
         "git_diff" => render_git_diff(workspace, config).into_iter().collect(),
         "repo" => render_repo(workspace, config).into_iter().collect(),
@@ -141,6 +146,60 @@ pub fn render_widget(
         "cwd" => render_cwd(workspace, config).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+fn render_cost(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.cost;
+    if cfg.disabled {
+        return None;
+    }
+    let usd = snapshot.cost_usd.filter(|v| v.is_finite() && *v >= 0.0)?;
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Green);
+    Some(RenderedSegment::single(format!("${usd:.2}"), color))
+}
+
+fn render_session_clock(
+    snapshot: &SessionSnapshot,
+    workspace: &WorkspaceInfo,
+    config: &Config,
+    now_unix: i64,
+) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.session_clock;
+    if cfg.disabled {
+        return None;
+    }
+    let elapsed_secs = snapshot
+        .session_duration_ms
+        .map(|ms| ms / 1000)
+        .or_else(|| {
+            snapshot
+                .session_start_unix
+                .or(workspace.transcript_start_unix)
+                .map(|start| now_unix.saturating_sub(start).max(0) as u64)
+        })?;
+
+    let formatted = if elapsed_secs < 60 {
+        format!("{elapsed_secs}s")
+    } else {
+        format_duration(elapsed_secs)
+    };
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Gray);
+    Some(RenderedSegment::single(format!("⏱ {formatted}"), color))
+}
+
+fn render_cli(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.cli;
+    if cfg.disabled {
+        return None;
+    }
+    let kind = snapshot.cli?;
+    let default_color = match kind {
+        CliKind::Agy => ColorToken::Cyan,
+        CliKind::Claude => ColorToken::Magenta,
+        CliKind::Gemini => ColorToken::Blue,
+    };
+    let color = resolve_color(cfg.color.as_deref(), default_color);
+    Some(RenderedSegment::single(format!("[{kind}]"), color))
 }
 
 fn render_git_branch(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {

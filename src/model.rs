@@ -7,12 +7,16 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum CliKind {
     Agy,
+    Claude,
+    Gemini,
 }
 
 impl fmt::Display for CliKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Agy => write!(f, "agy"),
+            Self::Claude => write!(f, "claude"),
+            Self::Gemini => write!(f, "gemini"),
         }
     }
 }
@@ -24,6 +28,9 @@ pub struct SessionSnapshot {
     pub workspace: WorkspacePaths,
     pub context: Option<ContextWindow>,
     pub quotas: Vec<QuotaBucket>,
+    pub cost_usd: Option<f64>,
+    pub session_duration_ms: Option<u64>,
+    pub session_start_unix: Option<i64>,
     pub agent_state: Option<String>,
     pub cycle_mode: Option<String>,
     pub sandbox_enabled: Option<bool>,
@@ -60,7 +67,7 @@ pub struct QuotaBucket {
 impl QuotaBucket {
     pub fn remaining_seconds(&self, now_unix: i64) -> Option<u64> {
         if let Some(reset_at) = self.reset_at_unix {
-            return Some((reset_at - now_unix).max(0) as u64);
+            return Some(reset_at.saturating_sub(now_unix).max(0) as u64);
         }
         self.reset_in_seconds
     }

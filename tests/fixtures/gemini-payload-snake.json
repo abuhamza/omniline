@@ -1,0 +1,18 @@
+{
+  "version": "0.19.0",
+  "cwd": "/tmp/gemini-snake",
+  "model": {
+    "id": "gemini-2.5-flash",
+    "display_name": "Gemini 2.5 Flash"
+  },
+  "context_window": {
+    "context_window_size": 1000000,
+    "used_percentage": 15.0,
+    "total_input_tokens": 140000,
+    "total_output_tokens": 9000,
+    "current_usage": {
+      "input_tokens": 135000,
+      "cache_read_input_tokens": 15000
+    }
+  }
+}

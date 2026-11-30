@@ -1,0 +1,19 @@
+{
+  "cliVersion": "0.19.0",
+  "workingDirectory": "/tmp/gemini-camel",
+  "model": {
+    "id": "gemini-2.5-pro",
+    "displayName": "Gemini 2.5 Pro",
+    "thinkingLevel": "medium"
+  },
+  "contextWindow": {
+    "contextWindowSize": 1000000,
+    "usedPercentage": 32.0,
+    "totalInputTokens": 310000,
+    "totalOutputTokens": 18500,
+    "currentUsage": {
+      "inputTokens": 300000,
+      "cachedTokens": 20000
+    }
+  }
+}
