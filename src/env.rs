@@ -39,7 +39,24 @@ impl RuntimeEnv for SystemEnv {
     }
 
     fn home_dir(&self) -> Option<PathBuf> {
-        std::env::var_os("HOME").map(PathBuf::from)
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(home));
+        }
+        #[cfg(windows)]
+        {
+            if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+                return Some(PathBuf::from(profile));
+            }
+            if let (Some(drive), Some(path)) = (
+                std::env::var_os("HOMEDRIVE").filter(|v| !v.is_empty()),
+                std::env::var_os("HOMEPATH").filter(|v| !v.is_empty()),
+            ) {
+                let mut combined = PathBuf::from(drive);
+                combined.push(path);
+                return Some(combined);
+            }
+        }
+        None
     }
 
     fn config_dir(&self) -> Option<PathBuf> {
@@ -47,6 +64,10 @@ impl RuntimeEnv for SystemEnv {
             && !xdg.is_empty()
         {
             return Some(PathBuf::from(xdg).join("omniline"));
+        }
+        #[cfg(windows)]
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(appdata).join("omniline"));
         }
         self.home_dir().map(|h| h.join(".config").join("omniline"))
     }
@@ -56,6 +77,10 @@ impl RuntimeEnv for SystemEnv {
             && !xdg.is_empty()
         {
             return Some(PathBuf::from(xdg).join("omniline"));
+        }
+        #[cfg(windows)]
+        if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(local).join("omniline").join("cache"));
         }
         self.home_dir().map(|h| h.join(".cache").join("omniline"))
     }

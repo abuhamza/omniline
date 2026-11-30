@@ -1,0 +1,23 @@
+{
+  "name": "omniline",
+  "version": "0.1.0",
+  "description": "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abuhamza/omniline.git"
+  },
+  "bin": {
+    "omniline": "bin/omniline.js"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "files": [
+    "bin/",
+    "scripts/"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

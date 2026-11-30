@@ -5,6 +5,7 @@ edition = "2024"
 description = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI"
 license = "MIT"
 repository = "https://github.com/abuhamza/omniline"
+readme = "README.md"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

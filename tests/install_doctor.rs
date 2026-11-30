@@ -230,10 +230,14 @@ fn doctor_validates_healthy_setup_and_flags_missing_binary_or_disabled_circuit_b
         .join("settings.json");
     std::fs::write(
         &agy_settings,
-        format!(
-            r#"{{"statusLine":{{"type":"command","command":"{} render --cli agy","enabled":false}}}}"#,
-            fake_omniline.display()
-        ),
+        serde_json::json!({
+            "statusLine": {
+                "type": "command",
+                "command": format!("{} render --cli agy", fake_omniline.display()),
+                "enabled": false
+            }
+        })
+        .to_string(),
     )
     .unwrap();
 

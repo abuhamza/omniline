@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+            cross: true
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            archive: tar.gz
+            cross: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: tar.gz
+            cross: false
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            cross: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            cross: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux cross-compilers
+        if: matrix.cross == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu
+
+      - name: Build release binary
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package artifact (Unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          stage="$(mktemp -d)"
+          cp "target/${{ matrix.target }}/release/omniline" "${stage}/omniline"
+          cp LICENSE README.md "${stage}/"
+          tar -C "${stage}" -czf "dist/omniline-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" omniline LICENSE README.md
+
+      - name: Package artifact (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $stage = Join-Path $env:RUNNER_TEMP "stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\omniline.exe" "$stage\omniline.exe"
+          Copy-Item LICENSE, README.md "$stage"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\omniline-$env:GITHUB_REF_NAME-${{ matrix.target }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS and render Homebrew formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum omniline-* > SHA256SUMS.txt
+          cd ..
+          version="${GITHUB_REF_NAME#v}"
+          sha_mac_arm="$(awk '/aarch64-apple-darwin\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
+          sha_mac_x64="$(awk '/x86_64-apple-darwin\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
+          sha_lin_x64="$(awk '/x86_64-unknown-linux-musl\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
+          sha_lin_arm="$(awk '/aarch64-unknown-linux-gnu\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
+          sed \
+            -e "s/{{VERSION}}/${version}/g" \
+            -e "s/{{SHA256_DARWIN_ARM64}}/${sha_mac_arm}/g" \
+            -e "s/{{SHA256_DARWIN_X64}}/${sha_mac_x64}/g" \
+            -e "s/{{SHA256_LINUX_X64}}/${sha_lin_x64}/g" \
+            -e "s/{{SHA256_LINUX_ARM64}}/${sha_lin_arm}/g" \
+            packaging/homebrew/omniline.rb > dist/omniline.rb
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/omniline-*
+            dist/SHA256SUMS.txt
+            dist/omniline.rb
+          generate_release_notes: true
