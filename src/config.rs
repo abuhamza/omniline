@@ -1,0 +1,155 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::env::RuntimeEnv;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub separator: String,
+    pub lines: Vec<Vec<String>>,
+    pub widgets: WidgetsConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            separator: " | ".to_string(),
+            lines: vec![
+                vec![
+                    "model".to_string(),
+                    "mode".to_string(),
+                    "agent_state".to_string(),
+                    "tokens".to_string(),
+                ],
+                vec!["context_bar".to_string()],
+            ],
+            widgets: WidgetsConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WidgetsConfig {
+    pub model: ModelWidgetConfig,
+    pub context_bar: ContextBarWidgetConfig,
+    pub tokens: TokensWidgetConfig,
+    pub agent_state: AgentStateWidgetConfig,
+    pub mode: ModeWidgetConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelWidgetConfig {
+    pub disabled: bool,
+    pub show_effort: bool,
+    pub color: Option<String>,
+}
+
+impl Default for ModelWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            show_effort: true,
+            color: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ContextBarWidgetConfig {
+    pub disabled: bool,
+    pub width: usize,
+    pub warn_threshold: f64,
+    pub compact_label: String,
+    pub color: Option<String>,
+}
+
+impl Default for ContextBarWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            width: 16,
+            warn_threshold: 80.0,
+            compact_label: "⚠ compact".to_string(),
+            color: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TokensWidgetConfig {
+    pub disabled: bool,
+    pub show_cache: bool,
+    pub color: Option<String>,
+}
+
+impl Default for TokensWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            show_cache: true,
+            color: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentStateWidgetConfig {
+    pub disabled: bool,
+    pub hide_when_idle: bool,
+    pub color: Option<String>,
+}
+
+impl Default for AgentStateWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            hide_when_idle: true,
+            color: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModeWidgetConfig {
+    pub disabled: bool,
+    pub show_sandbox: bool,
+    pub color: Option<String>,
+}
+
+impl Default for ModeWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            show_sandbox: true,
+            color: None,
+        }
+    }
+}
+
+pub fn load_config(explicit_path: Option<&Path>, env: &dyn RuntimeEnv) -> Result<Config, String> {
+    let path = match explicit_path {
+        Some(p) => p.to_path_buf(),
+        None => match env.config_dir() {
+            Some(dir) => {
+                let candidate = dir.join("config.toml");
+                if !candidate.exists() {
+                    return Ok(Config::default());
+                }
+                candidate
+            }
+            None => return Ok(Config::default()),
+        },
+    };
+
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|err| format!("failed to read config {}: {err}", path.display()))?;
+    toml::from_str(&raw).map_err(|err| format!("failed to parse config {}: {err}", path.display()))
+}

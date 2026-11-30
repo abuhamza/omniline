@@ -1,0 +1,76 @@
+pub mod adapters;
+pub mod cli;
+pub mod config;
+pub mod env;
+pub mod model;
+pub mod render;
+pub mod widgets;
+
+use std::ffi::OsString;
+use std::io::{BufRead, Write};
+
+use clap::Parser;
+
+use crate::adapters::{ParseOutcome, parse_payload};
+use crate::cli::{Cli, Command};
+use crate::config::{Config, load_config};
+use crate::env::RuntimeEnv;
+use crate::render::{render_fallback, render_snapshot};
+
+pub fn run<I, T, R, W, E>(
+    args: I,
+    mut stdin: R,
+    stdout: &mut W,
+    stderr: &mut E,
+    env: &dyn RuntimeEnv,
+) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+    R: BufRead,
+    W: Write,
+    E: Write,
+{
+    let parsed = match Cli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(err) => {
+            let is_help_or_version = err.exit_code() == 0;
+            if is_help_or_version {
+                let _ = write!(stdout, "{err}");
+            } else {
+                let _ = write!(stderr, "{err}");
+            }
+            return err.exit_code();
+        }
+    };
+
+    match parsed.command {
+        Command::Render {
+            cli,
+            config: config_path,
+        } => {
+            let config = match load_config(config_path.as_deref(), env) {
+                Ok(cfg) => cfg,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    Config::default()
+                }
+            };
+
+            let mut raw = String::new();
+            if stdin.read_to_string(&mut raw).is_err() {
+                let _ = writeln!(stdout, "{}", render_fallback("read error"));
+                return 0;
+            }
+
+            let output = match parse_payload(cli, &raw) {
+                ParseOutcome::Parsed(snapshot) => render_snapshot(&snapshot, &config),
+                ParseOutcome::EmptyOrNull => render_fallback("waiting"),
+                ParseOutcome::Malformed => render_fallback("invalid payload"),
+            };
+
+            let _ = writeln!(stdout, "{output}");
+            0
+        }
+    }
+}
