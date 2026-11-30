@@ -23,7 +23,7 @@ impl Default for Config {
                     "agent_state".to_string(),
                     "tokens".to_string(),
                 ],
-                vec!["context_bar".to_string()],
+                vec!["quota".to_string(), "context_bar".to_string()],
             ],
             widgets: WidgetsConfig::default(),
         }
@@ -36,8 +36,39 @@ pub struct WidgetsConfig {
     pub model: ModelWidgetConfig,
     pub context_bar: ContextBarWidgetConfig,
     pub tokens: TokensWidgetConfig,
+    pub quota: QuotaWidgetConfig,
     pub agent_state: AgentStateWidgetConfig,
     pub mode: ModeWidgetConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuotaWidgetConfig {
+    pub disabled: bool,
+    pub warn_threshold: f64,
+    pub resets_soon_seconds: u64,
+    pub pacing_enabled: bool,
+    pub pacing_ratio_threshold: f64,
+    pub pacing_min_used: f64,
+    pub pacing_margin: f64,
+    pub pace_label: String,
+    pub color: Option<String>,
+}
+
+impl Default for QuotaWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            warn_threshold: 90.0,
+            resets_soon_seconds: 1800,
+            pacing_enabled: true,
+            pacing_ratio_threshold: 1.25,
+            pacing_min_used: 15.0,
+            pacing_margin: 10.0,
+            pace_label: "▲pace".to_string(),
+            color: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

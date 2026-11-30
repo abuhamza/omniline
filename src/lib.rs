@@ -4,6 +4,7 @@ pub mod config;
 pub mod env;
 pub mod model;
 pub mod render;
+pub mod time_util;
 pub mod widgets;
 
 use std::ffi::OsString;
@@ -16,6 +17,7 @@ use crate::cli::{Cli, Command};
 use crate::config::{Config, load_config};
 use crate::env::RuntimeEnv;
 use crate::render::{render_fallback, render_snapshot};
+use crate::time_util::system_time_to_unix;
 
 pub fn run<I, T, R, W, E>(
     args: I,
@@ -63,8 +65,9 @@ where
                 return 0;
             }
 
+            let now_unix = system_time_to_unix(env.now());
             let output = match parse_payload(cli, &raw) {
-                ParseOutcome::Parsed(snapshot) => render_snapshot(&snapshot, &config),
+                ParseOutcome::Parsed(snapshot) => render_snapshot(&snapshot, &config, now_unix),
                 ParseOutcome::EmptyOrNull => render_fallback("waiting"),
                 ParseOutcome::Malformed => render_fallback("invalid payload"),
             };

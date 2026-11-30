@@ -85,10 +85,26 @@ pub fn format_tokens(n: u64) -> String {
     }
 }
 
+pub fn format_duration(total_secs: u64) -> String {
+    let days = total_secs / 86_400;
+    let rem = total_secs % 86_400;
+    let hours = rem / 3600;
+    let mins = (rem % 3600) / 60;
+    if days > 0 {
+        format!("{days}d{hours}h")
+    } else if hours > 0 {
+        format!("{hours}h{mins:02}m")
+    } else {
+        format!("{mins}m")
+    }
+}
+
+const THRESHOLD_EPS: f64 = 1e-6;
+
 fn level_color(pct: f64, warn_threshold: f64) -> ColorToken {
-    if pct >= warn_threshold {
+    if pct + THRESHOLD_EPS >= warn_threshold {
         ColorToken::Red
-    } else if pct >= 50.0 {
+    } else if pct + THRESHOLD_EPS >= 50.0 {
         ColorToken::Yellow
     } else {
         ColorToken::Green
@@ -105,15 +121,88 @@ pub fn render_widget(
     name: &str,
     snapshot: &SessionSnapshot,
     config: &Config,
-) -> Option<RenderedSegment> {
+    now_unix: i64,
+) -> Vec<RenderedSegment> {
     match name {
-        "model" => render_model(snapshot, config),
-        "mode" => render_mode(snapshot, config),
-        "agent_state" => render_agent_state(snapshot, config),
-        "tokens" => render_tokens(snapshot, config),
-        "context_bar" => render_context_bar(snapshot, config),
-        _ => None,
+        "model" => render_model(snapshot, config).into_iter().collect(),
+        "mode" => render_mode(snapshot, config).into_iter().collect(),
+        "agent_state" => render_agent_state(snapshot, config).into_iter().collect(),
+        "tokens" => render_tokens(snapshot, config).into_iter().collect(),
+        "context_bar" => render_context_bar(snapshot, config).into_iter().collect(),
+        "quota" => render_quota(snapshot, config, now_unix),
+        _ => Vec::new(),
     }
+}
+
+fn render_quota(
+    snapshot: &SessionSnapshot,
+    config: &Config,
+    now_unix: i64,
+) -> Vec<RenderedSegment> {
+    let cfg = &config.widgets.quota;
+    if cfg.disabled || snapshot.quotas.is_empty() {
+        return Vec::new();
+    }
+
+    let label_color = resolve_color(cfg.color.as_deref(), ColorToken::White);
+    let mut segments = Vec::with_capacity(snapshot.quotas.len());
+
+    for bucket in &snapshot.quotas {
+        let used_pct = (bucket.used_fraction * 100.0).clamp(0.0, 100.0);
+        let remaining = bucket.remaining_seconds(now_unix);
+        let is_warn = used_pct + THRESHOLD_EPS >= cfg.warn_threshold;
+        let resets_soon =
+            is_warn && remaining.is_some_and(|secs| secs > 0 && secs <= cfg.resets_soon_seconds);
+
+        let over_pace = if cfg.pacing_enabled {
+            bucket.over_pace_ratio(
+                now_unix,
+                cfg.pacing_ratio_threshold,
+                (cfg.pacing_min_used / 100.0).clamp(0.0, 1.0),
+                (cfg.pacing_margin / 100.0).clamp(0.0, 1.0),
+            )
+        } else {
+            None
+        };
+
+        let mut spans = Vec::new();
+        if is_warn {
+            spans.push(StyledSpan::colored("⚠ ", ColorToken::Red));
+        }
+        spans.push(StyledSpan::colored(
+            format!("{} ", bucket.label),
+            label_color,
+        ));
+        spans.push(StyledSpan::colored(
+            format!("{used_pct:.0}%"),
+            level_color(used_pct, 80.0),
+        ));
+        if let Some(secs) = remaining {
+            spans.push(StyledSpan::colored(
+                format!(" ↻{}", format_duration(secs)),
+                ColorToken::Gray,
+            ));
+        }
+        if let Some(ratio) = over_pace
+            && !cfg.pace_label.is_empty()
+        {
+            let pace_color = if ratio >= 2.0 {
+                ColorToken::Red
+            } else {
+                ColorToken::Yellow
+            };
+            spans.push(StyledSpan::colored(
+                format!(" {}", cfg.pace_label),
+                pace_color,
+            ));
+        }
+        if resets_soon {
+            spans.push(StyledSpan::colored(" (resets soon)", ColorToken::Green));
+        }
+        segments.push(RenderedSegment { spans });
+    }
+
+    segments
 }
 
 fn render_model(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {

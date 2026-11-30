@@ -23,12 +23,76 @@ pub struct SessionSnapshot {
     pub model: Option<ModelInfo>,
     pub workspace: WorkspacePaths,
     pub context: Option<ContextWindow>,
+    pub quotas: Vec<QuotaBucket>,
     pub agent_state: Option<String>,
     pub cycle_mode: Option<String>,
     pub sandbox_enabled: Option<bool>,
     pub terminal_width: Option<u16>,
     pub version: Option<String>,
     pub transcript_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotaWindow {
+    FiveHour,
+    Weekly,
+}
+
+impl QuotaWindow {
+    pub fn duration_secs(self) -> u64 {
+        match self {
+            Self::FiveHour => 5 * 3600,
+            Self::Weekly => 7 * 86_400,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct QuotaBucket {
+    pub key: String,
+    pub label: String,
+    pub window: QuotaWindow,
+    pub used_fraction: f64,
+    pub reset_in_seconds: Option<u64>,
+    pub reset_at_unix: Option<i64>,
+}
+
+impl QuotaBucket {
+    pub fn remaining_seconds(&self, now_unix: i64) -> Option<u64> {
+        if let Some(reset_at) = self.reset_at_unix {
+            return Some((reset_at - now_unix).max(0) as u64);
+        }
+        self.reset_in_seconds
+    }
+
+    /// Returns `Some(pace_ratio)` when consumption significantly outpaces elapsed window time.
+    pub fn over_pace_ratio(
+        &self,
+        now_unix: i64,
+        ratio_threshold: f64,
+        min_used_fraction: f64,
+        margin_fraction: f64,
+    ) -> Option<f64> {
+        let used = self.used_fraction.clamp(0.0, 1.0);
+        if used < min_used_fraction || used >= 1.0 {
+            return None;
+        }
+        let remaining = self.remaining_seconds(now_unix)?;
+        if remaining == 0 {
+            return None;
+        }
+        let window = self.window.duration_secs();
+        let clamped_remaining = remaining.min(window);
+        let elapsed_fraction = ((window - clamped_remaining) as f64) / (window as f64);
+        if (used - elapsed_fraction) < margin_fraction {
+            return None;
+        }
+        if elapsed_fraction <= 0.0 {
+            return Some(f64::INFINITY);
+        }
+        let ratio = used / elapsed_fraction;
+        (ratio >= ratio_threshold).then_some(ratio)
+    }
 }
 
 #[derive(Debug, Clone, Default)]

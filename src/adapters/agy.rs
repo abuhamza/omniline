@@ -1,7 +1,10 @@
 use serde_json::{Map, Value};
 
 use crate::adapters::{get_bool, get_f64, get_obj, get_str, get_u64};
-use crate::model::{CliKind, ContextWindow, ModelInfo, SessionSnapshot, WorkspacePaths};
+use crate::model::{
+    CliKind, ContextWindow, ModelInfo, QuotaBucket, QuotaWindow, SessionSnapshot, WorkspacePaths,
+};
+use crate::time_util::parse_rfc3339_unix;
 
 pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
     let model = obj.get("model").and_then(|val| match val {
@@ -58,6 +61,7 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
         _ => None,
     });
 
+    let quotas = parse_quotas(obj);
     let terminal_width = get_u64(obj, "terminal_width").and_then(|w| u16::try_from(w).ok());
 
     SessionSnapshot {
@@ -65,6 +69,7 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
         model,
         workspace,
         context,
+        quotas,
         agent_state: get_str(obj, "agent_state"),
         cycle_mode: get_str(obj, "cycle_mode"),
         sandbox_enabled,
@@ -72,4 +77,46 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
         version: get_str(obj, "version"),
         transcript_path: get_str(obj, "transcript_path"),
     }
+}
+
+fn parse_quotas(obj: &Map<String, Value>) -> Vec<QuotaBucket> {
+    let Some(quota_obj) = get_obj(obj, "quota") else {
+        return Vec::new();
+    };
+
+    const BUCKETS: [(&str, &str, QuotaWindow); 4] = [
+        ("gemini-5h", "G 5h", QuotaWindow::FiveHour),
+        ("gemini-weekly", "G wk", QuotaWindow::Weekly),
+        ("3p-5h", "3P 5h", QuotaWindow::FiveHour),
+        ("3p-weekly", "3P wk", QuotaWindow::Weekly),
+    ];
+
+    let mut out = Vec::new();
+    for (key, label, window) in BUCKETS {
+        let Some(bucket) = get_obj(quota_obj, key) else {
+            continue;
+        };
+        let used_fraction = if let Some(rem) = get_f64(bucket, "remaining_fraction") {
+            (1.0 - rem).clamp(0.0, 1.0)
+        } else if let Some(used) = get_f64(bucket, "used_fraction") {
+            used.clamp(0.0, 1.0)
+        } else if let Some(pct) = get_f64(bucket, "used_percentage") {
+            (pct / 100.0).clamp(0.0, 1.0)
+        } else {
+            continue;
+        };
+
+        let reset_in_seconds = get_u64(bucket, "reset_in_seconds");
+        let reset_at_unix = get_str(bucket, "reset_time").and_then(|s| parse_rfc3339_unix(&s));
+
+        out.push(QuotaBucket {
+            key: key.to_string(),
+            label: label.to_string(),
+            window,
+            used_fraction,
+            reset_in_seconds,
+            reset_at_unix,
+        });
+    }
+    out
 }

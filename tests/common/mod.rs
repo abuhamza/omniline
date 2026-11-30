@@ -28,6 +28,17 @@ impl TestEnv {
     }
 
     #[allow(dead_code)]
+    pub fn set_now_unix(&self, unix_secs: u64) {
+        *self.now.lock().expect("clock lock") = UNIX_EPOCH + Duration::from_secs(unix_secs);
+    }
+
+    #[allow(dead_code)]
+    pub fn advance(&self, delta: Duration) {
+        let mut guard = self.now.lock().expect("clock lock");
+        *guard += delta;
+    }
+
+    #[allow(dead_code)]
     pub fn with_var(mut self, key: &str, value: &str) -> Self {
         self.vars.insert(key.to_string(), value.to_string());
         self
