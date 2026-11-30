@@ -1,6 +1,8 @@
 pub mod adapters;
+pub mod cache;
 pub mod cli;
 pub mod config;
+pub mod enrich;
 pub mod env;
 pub mod model;
 pub mod render;
@@ -15,6 +17,7 @@ use clap::Parser;
 use crate::adapters::{ParseOutcome, parse_payload};
 use crate::cli::{Cli, Command};
 use crate::config::{Config, load_config};
+use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
 use crate::render::{render_fallback, render_snapshot};
 use crate::time_util::system_time_to_unix;
@@ -67,7 +70,10 @@ where
 
             let now_unix = system_time_to_unix(env.now());
             let output = match parse_payload(cli, &raw) {
-                ParseOutcome::Parsed(snapshot) => render_snapshot(&snapshot, &config, now_unix),
+                ParseOutcome::Parsed(snapshot) => {
+                    let workspace = enrich_workspace(&snapshot, &config, env, now_unix);
+                    render_snapshot(&snapshot, &workspace, &config, now_unix)
+                }
                 ParseOutcome::EmptyOrNull => render_fallback("waiting"),
                 ParseOutcome::Malformed => render_fallback("invalid payload"),
             };

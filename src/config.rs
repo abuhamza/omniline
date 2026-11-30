@@ -8,6 +8,7 @@ use crate::env::RuntimeEnv;
 #[serde(default)]
 pub struct Config {
     pub separator: String,
+    pub git_cache_ttl_seconds: u64,
     pub lines: Vec<Vec<String>>,
     pub widgets: WidgetsConfig,
 }
@@ -16,14 +17,18 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             separator: " | ".to_string(),
+            git_cache_ttl_seconds: 5,
             lines: vec![
                 vec![
                     "model".to_string(),
                     "mode".to_string(),
                     "agent_state".to_string(),
+                    "git_branch".to_string(),
+                    "git_diff".to_string(),
                     "tokens".to_string(),
                 ],
                 vec!["quota".to_string(), "context_bar".to_string()],
+                vec!["repo".to_string()],
             ],
             widgets: WidgetsConfig::default(),
         }
@@ -37,8 +42,59 @@ pub struct WidgetsConfig {
     pub context_bar: ContextBarWidgetConfig,
     pub tokens: TokensWidgetConfig,
     pub quota: QuotaWidgetConfig,
+    pub git_branch: GitBranchWidgetConfig,
+    pub git_diff: GitDiffWidgetConfig,
+    pub repo: RepoWidgetConfig,
+    pub worktree: WorktreeWidgetConfig,
+    pub cwd: CwdWidgetConfig,
     pub agent_state: AgentStateWidgetConfig,
     pub mode: ModeWidgetConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GitBranchWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GitDiffWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepoWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorktreeWidgetConfig {
+    pub disabled: bool,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CwdWidgetConfig {
+    pub disabled: bool,
+    pub fish_style: bool,
+    pub color: Option<String>,
+}
+
+impl Default for CwdWidgetConfig {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            fish_style: true,
+            color: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,4 +1,7 @@
+use std::path::{Component, Path};
+
 use crate::config::Config;
+use crate::enrich::WorkspaceInfo;
 use crate::model::SessionSnapshot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +123,7 @@ fn resolve_color(override_name: Option<&str>, fallback: ColorToken) -> ColorToke
 pub fn render_widget(
     name: &str,
     snapshot: &SessionSnapshot,
+    workspace: &WorkspaceInfo,
     config: &Config,
     now_unix: i64,
 ) -> Vec<RenderedSegment> {
@@ -130,7 +134,184 @@ pub fn render_widget(
         "tokens" => render_tokens(snapshot, config).into_iter().collect(),
         "context_bar" => render_context_bar(snapshot, config).into_iter().collect(),
         "quota" => render_quota(snapshot, config, now_unix),
+        "git_branch" => render_git_branch(workspace, config).into_iter().collect(),
+        "git_diff" => render_git_diff(workspace, config).into_iter().collect(),
+        "repo" => render_repo(workspace, config).into_iter().collect(),
+        "worktree" => render_worktree(workspace, config).into_iter().collect(),
+        "cwd" => render_cwd(workspace, config).into_iter().collect(),
         _ => Vec::new(),
+    }
+}
+
+fn render_git_branch(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.git_branch;
+    if cfg.disabled {
+        return None;
+    }
+    let git = workspace.git.as_ref()?;
+    let branch = git.branch.as_deref().filter(|b| !b.is_empty())?;
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Magenta);
+    let mut spans = vec![StyledSpan::colored(format!("⎇ {branch}"), color)];
+    if git.ahead > 0 {
+        spans.push(StyledSpan::colored(
+            format!(" ↑{}", git.ahead),
+            ColorToken::Green,
+        ));
+    }
+    if git.behind > 0 {
+        spans.push(StyledSpan::colored(
+            format!(" ↓{}", git.behind),
+            ColorToken::Red,
+        ));
+    }
+    Some(RenderedSegment { spans })
+}
+
+fn render_git_diff(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.git_diff;
+    if cfg.disabled {
+        return None;
+    }
+    let git = workspace.git.as_ref()?;
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Yellow);
+    if git.insertions > 0 || git.deletions > 0 {
+        Some(RenderedSegment::single(
+            format!("(+{},-{})", git.insertions, git.deletions),
+            color,
+        ))
+    } else if git.dirty {
+        Some(RenderedSegment::single("*", color))
+    } else {
+        None
+    }
+}
+
+fn render_repo(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.repo;
+    if cfg.disabled {
+        return None;
+    }
+    let git = workspace.git.as_ref()?;
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::White);
+    let mut spans = vec![StyledSpan::colored(git.repo_name.clone(), color)];
+    if let Some(wt) = git.worktree_name.as_deref().filter(|s| !s.is_empty()) {
+        spans.push(StyledSpan::colored(" › ", ColorToken::Gray));
+        spans.push(StyledSpan::colored(
+            format!("worktree: {wt}"),
+            ColorToken::Magenta,
+        ));
+    }
+    Some(RenderedSegment { spans })
+}
+
+fn render_worktree(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.worktree;
+    if cfg.disabled {
+        return None;
+    }
+    let git = workspace.git.as_ref()?;
+    let wt = git.worktree_name.as_deref().filter(|s| !s.is_empty())?;
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Magenta);
+    Some(RenderedSegment::single(format!("worktree: {wt}"), color))
+}
+
+fn render_cwd(workspace: &WorkspaceInfo, config: &Config) -> Option<RenderedSegment> {
+    let cfg = &config.widgets.cwd;
+    if cfg.disabled {
+        return None;
+    }
+    let cwd = workspace.cwd.as_deref()?;
+    let formatted = format_cwd(cwd, workspace.home_dir.as_deref(), cfg.fish_style);
+    if formatted.is_empty() {
+        return None;
+    }
+    let color = resolve_color(cfg.color.as_deref(), ColorToken::Cyan);
+    Some(RenderedSegment::single(formatted, color))
+}
+
+fn format_cwd(cwd: &Path, home: Option<&Path>, fish_style: bool) -> String {
+    if let Some(h) = home
+        && let Ok(stripped) = cwd.strip_prefix(h)
+    {
+        let parts = collect_normal_components(stripped);
+        if parts.is_empty() {
+            return "~".to_string();
+        }
+        return format!("~/{}", join_path_parts(&parts, fish_style));
+    }
+
+    let mut prefix = String::new();
+    let mut has_root = false;
+    let mut parts = Vec::new();
+    for comp in cwd.components() {
+        match comp {
+            Component::Prefix(p) => {
+                prefix.push_str(&p.as_os_str().to_string_lossy());
+            }
+            Component::RootDir => {
+                has_root = true;
+            }
+            Component::Normal(seg) => {
+                parts.push(seg.to_string_lossy().into_owned());
+            }
+            Component::CurDir => parts.push(".".to_string()),
+            Component::ParentDir => parts.push("..".to_string()),
+        }
+    }
+
+    let root = if has_root {
+        format!("{prefix}/")
+    } else {
+        prefix
+    };
+
+    if parts.is_empty() {
+        return if root.is_empty() {
+            cwd.display().to_string()
+        } else {
+            root
+        };
+    }
+
+    format!("{root}{}", join_path_parts(&parts, fish_style))
+}
+
+fn collect_normal_components(path: &Path) -> Vec<String> {
+    path.components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn join_path_parts(parts: &[String], fish_style: bool) -> String {
+    let last_idx = parts.len().saturating_sub(1);
+    parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| {
+            if !fish_style || i == last_idx || part == "." || part == ".." {
+                part.clone()
+            } else {
+                shorten_segment(part)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn shorten_segment(seg: &str) -> String {
+    let mut chars = seg.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    if first == '.'
+        && let Some(second) = chars.next()
+    {
+        format!(".{second}")
+    } else {
+        first.to_string()
     }
 }
 

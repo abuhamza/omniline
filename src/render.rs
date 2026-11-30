@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::enrich::WorkspaceInfo;
 use crate::model::SessionSnapshot;
 use crate::widgets::{ColorToken, RenderedSegment, StyledSpan, render_widget};
 
@@ -40,14 +41,19 @@ fn emit_segment(out: &mut String, segment: &RenderedSegment) {
     }
 }
 
-pub fn render_snapshot(snapshot: &SessionSnapshot, config: &Config, now_unix: i64) -> String {
+pub fn render_snapshot(
+    snapshot: &SessionSnapshot,
+    workspace: &WorkspaceInfo,
+    config: &Config,
+    now_unix: i64,
+) -> String {
     let sep = StyledSpan::colored(&config.separator, ColorToken::Gray);
     let mut rendered_lines = Vec::new();
 
     for line_widgets in &config.lines {
         let segments: Vec<RenderedSegment> = line_widgets
             .iter()
-            .flat_map(|name| render_widget(name, snapshot, config, now_unix))
+            .flat_map(|name| render_widget(name, snapshot, workspace, config, now_unix))
             .collect();
         if segments.is_empty() {
             continue;
