@@ -116,6 +116,7 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
                     )
                 })
                 .unwrap_or(0),
+            active_tokens_override: None,
             exceeds_200k_tokens: exceeds_200k,
         }
     });

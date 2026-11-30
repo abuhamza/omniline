@@ -1,9 +1,11 @@
 pub mod agy;
 pub mod claude;
+pub mod codex;
 pub mod gemini;
 
 use serde_json::{Map, Value};
 
+use crate::env::RuntimeEnv;
 use crate::model::{CliKind, SessionSnapshot};
 use crate::time_util::parse_rfc3339_unix;
 
@@ -14,7 +16,11 @@ pub enum ParseOutcome {
     Malformed,
 }
 
-pub fn parse_payload(cli: Option<CliKind>, raw: &str) -> ParseOutcome {
+pub fn parse_payload(
+    cli: Option<CliKind>,
+    raw: &str,
+    env: Option<&dyn RuntimeEnv>,
+) -> ParseOutcome {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return ParseOutcome::EmptyOrNull;
@@ -38,6 +44,7 @@ pub fn parse_payload(cli: Option<CliKind>, raw: &str) -> ParseOutcome {
         Some(CliKind::Agy) => agy::parse(obj),
         Some(CliKind::Claude) => claude::parse(obj),
         Some(CliKind::Gemini) => gemini::parse(obj),
+        Some(CliKind::Codex) => codex::parse(obj, env),
         None => {
             let mut generic = gemini::parse(obj);
             generic.cli = None;

@@ -51,6 +51,7 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
             cache_creation_tokens: cu
                 .and_then(|u| get_u64(u, "cache_creation_input_tokens"))
                 .unwrap_or(0),
+            active_tokens_override: None,
             exceeds_200k_tokens: exceeds_200k,
         }
     });

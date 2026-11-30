@@ -197,6 +197,7 @@ fn render_cli(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSeg
         CliKind::Agy => ColorToken::Cyan,
         CliKind::Claude => ColorToken::Magenta,
         CliKind::Gemini => ColorToken::Blue,
+        CliKind::Codex => ColorToken::Green,
     };
     let color = resolve_color(cfg.color.as_deref(), default_color);
     Some(RenderedSegment::single(format!("[{kind}]"), color))

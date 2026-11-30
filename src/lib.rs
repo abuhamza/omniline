@@ -4,6 +4,7 @@ pub mod cli;
 pub mod config;
 pub mod enrich;
 pub mod env;
+pub mod mcp;
 pub mod model;
 pub mod render;
 pub mod time_util;
@@ -15,7 +16,7 @@ use std::io::{BufRead, Write};
 use clap::Parser;
 
 use crate::adapters::{ParseOutcome, parse_payload};
-use crate::cli::{Cli, Command};
+use crate::cli::{Cli, Command, McpTarget};
 use crate::config::{Config, load_config};
 use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
@@ -69,7 +70,7 @@ where
             }
 
             let now_unix = system_time_to_unix(env.now());
-            let output = match parse_payload(cli, &raw) {
+            let output = match parse_payload(cli, &raw, Some(env)) {
                 ParseOutcome::Parsed(snapshot) => {
                     let effective_config = match config.resolve_for_cli(snapshot.cli) {
                         Ok(cfg) => cfg,
@@ -88,5 +89,10 @@ where
             let _ = writeln!(stdout, "{output}");
             0
         }
+        Command::Mcp { target } => match target {
+            McpTarget::Codex { config } => {
+                mcp::serve_codex(stdin, stdout, stderr, config.as_deref(), env)
+            }
+        },
     }
 }

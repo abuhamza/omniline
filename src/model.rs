@@ -9,6 +9,7 @@ pub enum CliKind {
     Agy,
     Claude,
     Gemini,
+    Codex,
 }
 
 impl fmt::Display for CliKind {
@@ -17,6 +18,7 @@ impl fmt::Display for CliKind {
             Self::Agy => write!(f, "agy"),
             Self::Claude => write!(f, "claude"),
             Self::Gemini => write!(f, "gemini"),
+            Self::Codex => write!(f, "codex"),
         }
     }
 }
@@ -133,11 +135,17 @@ pub struct ContextWindow {
     pub current_input_tokens: u64,
     pub cache_read_tokens: u64,
     pub cache_creation_tokens: u64,
+    /// Optional precomputed active context token count when a CLI's input tokens
+    /// already include cached tokens (e.g., Codex CLI).
+    pub active_tokens_override: Option<u64>,
     pub exceeds_200k_tokens: bool,
 }
 
 impl ContextWindow {
     fn current_usage_sum(&self) -> Option<u64> {
+        if let Some(active) = self.active_tokens_override {
+            return Some(active);
+        }
         self.current_input_tokens
             .checked_add(self.cache_read_tokens)?
             .checked_add(self.cache_creation_tokens)

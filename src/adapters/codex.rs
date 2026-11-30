@@ -1,0 +1,448 @@
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::adapters::{
+    get_bool_any, get_f64_any, get_obj_any, get_str_any, get_u64_any, parse_timestamp_val,
+};
+use crate::env::RuntimeEnv;
+use crate::model::{
+    CliKind, ContextWindow, ModelInfo, QuotaBucket, QuotaWindow, SessionSnapshot, WorkspacePaths,
+};
+
+const MAX_FIRST_RECORD_BYTES: usize = 256 * 1024;
+const MAX_SESSION_TAIL_BYTES: u64 = 512 * 1024;
+const MAX_SESSION_SCAN_ENTRIES: usize = 10_000;
+
+#[derive(Default)]
+struct LocalCodexSession {
+    model_id: Option<String>,
+    cwd: Option<String>,
+    session_start_unix: Option<i64>,
+    context: Option<ContextWindow>,
+    quotas: Vec<QuotaBucket>,
+}
+
+pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionSnapshot {
+    let session_id = get_str_any(obj, &["session_id", "sessionId", "thread_id", "threadId"]);
+    let explicit_session_path = get_str_any(
+        obj,
+        &[
+            "session_path",
+            "sessionPath",
+            "transcript_path",
+            "transcriptPath",
+        ],
+    );
+
+    let local = load_local_session(explicit_session_path.as_deref(), session_id.as_deref(), env);
+
+    let top_effort = get_str_any(
+        obj,
+        &["reasoning_effort", "reasoningEffort", "effort", "reasoning"],
+    );
+    let mut model = obj.get("model").and_then(|val| match val {
+        Value::Object(m) => {
+            let info = ModelInfo {
+                id: get_str_any(m, &["id", "name", "slug"]),
+                display_name: get_str_any(m, &["display_name", "displayName"]),
+                effort: get_str_any(m, &["effort", "reasoning_effort", "reasoningEffort"])
+                    .or_else(|| top_effort.clone()),
+            };
+            info.label().is_some().then_some(info)
+        }
+        Value::String(s) if !s.trim().is_empty() => Some(ModelInfo {
+            id: Some(s.trim().to_string()),
+            display_name: None,
+            effort: top_effort.clone(),
+        }),
+        _ => None,
+    });
+
+    if model.is_none()
+        && let Some(local_model) = local.model_id
+    {
+        model = Some(ModelInfo {
+            id: Some(local_model),
+            display_name: None,
+            effort: top_effort,
+        });
+    }
+
+    let cwd_fallback =
+        get_str_any(obj, &["cwd", "working_directory", "workingDirectory"]).or(local.cwd);
+    let workspace = match get_obj_any(obj, &["workspace"]) {
+        Some(ws) => WorkspacePaths {
+            cwd: get_str_any(ws, &["current_dir", "currentDir", "cwd"]).or(cwd_fallback),
+            project_dir: get_str_any(ws, &["project_dir", "projectDir"]),
+        },
+        None => WorkspacePaths {
+            cwd: cwd_fallback,
+            project_dir: None,
+        },
+    };
+
+    let context = parse_context_from_args(obj).or(local.context);
+
+    let mut quotas = parse_codex_rate_limits(obj);
+    if quotas.is_empty() {
+        quotas = local.quotas;
+    }
+
+    let session_duration_ms = get_u64_any(obj, &["session_duration_ms", "sessionDurationMs"]);
+    let session_start_unix = ["session_start", "sessionStart", "start_time", "startTime"]
+        .iter()
+        .find_map(|k| obj.get(*k).and_then(parse_timestamp_val))
+        .or(local.session_start_unix);
+
+    let cycle_mode = get_str_any(obj, &["approval_mode", "approvalMode", "cycle_mode"]);
+    let sandbox_enabled = get_bool_any(obj, &["sandbox_enabled", "sandboxEnabled"]).or_else(|| {
+        get_str_any(obj, &["sandbox_mode", "sandboxMode"]).map(|m| {
+            !m.eq_ignore_ascii_case("danger-full-access") && !m.eq_ignore_ascii_case("off")
+        })
+    });
+
+    let terminal_width =
+        get_u64_any(obj, &["terminal_width", "terminalWidth"]).and_then(|w| u16::try_from(w).ok());
+
+    SessionSnapshot {
+        cli: Some(CliKind::Codex),
+        model,
+        workspace,
+        context,
+        quotas,
+        cost_usd: None,
+        session_duration_ms,
+        session_start_unix,
+        agent_state: get_str_any(obj, &["agent_state", "status"]),
+        cycle_mode,
+        sandbox_enabled,
+        terminal_width,
+        version: get_str_any(obj, &["version", "codex_version"]),
+        transcript_path: explicit_session_path,
+    }
+}
+
+fn parse_context_from_args(obj: &Map<String, Value>) -> Option<ContextWindow> {
+    if let Some(cw) = get_obj_any(obj, &["context_window", "contextWindow"]) {
+        let cu = get_obj_any(cw, &["current_usage", "currentUsage"]);
+        let total_in = get_u64_any(cw, &["total_input_tokens", "input_tokens"]).unwrap_or(0);
+        let total_out = get_u64_any(cw, &["total_output_tokens", "output_tokens"]).unwrap_or(0);
+        let current_in = cu
+            .and_then(|u| get_u64_any(u, &["input_tokens", "inputTokens"]))
+            .unwrap_or(total_in);
+        let cache_read = cu
+            .and_then(|u| {
+                get_u64_any(
+                    u,
+                    &[
+                        "cache_read_input_tokens",
+                        "cached_input_tokens",
+                        "cachedTokens",
+                    ],
+                )
+            })
+            .or_else(|| get_u64_any(cw, &["cached_input_tokens", "cache_read_input_tokens"]))
+            .unwrap_or(0);
+        return Some(ContextWindow {
+            size: get_u64_any(
+                cw,
+                &[
+                    "context_window_size",
+                    "model_context_window",
+                    "max_tokens",
+                    "size",
+                ],
+            )
+            .unwrap_or(0),
+            used_percentage: get_f64_any(cw, &["used_percentage", "usedPercentage"])
+                .map(|p| p.clamp(0.0, 100.0)),
+            total_input_tokens: total_in,
+            total_output_tokens: total_out,
+            current_input_tokens: current_in,
+            cache_read_tokens: cache_read,
+            cache_creation_tokens: 0,
+            active_tokens_override: Some(current_in),
+            exceeds_200k_tokens: false,
+        });
+    }
+
+    if let Some(size) = get_u64_any(obj, &["context_window_size", "model_context_window"]) {
+        let used_pct =
+            get_f64_any(obj, &["used_percentage", "usedPercentage"]).map(|p| p.clamp(0.0, 100.0));
+        let current_in = get_u64_any(obj, &["input_tokens"]).unwrap_or(0);
+        return Some(ContextWindow {
+            size,
+            used_percentage: used_pct,
+            total_input_tokens: get_u64_any(obj, &["total_input_tokens", "input_tokens"])
+                .unwrap_or(0),
+            total_output_tokens: get_u64_any(obj, &["total_output_tokens", "output_tokens"])
+                .unwrap_or(0),
+            current_input_tokens: current_in,
+            cache_read_tokens: get_u64_any(obj, &["cached_input_tokens"]).unwrap_or(0),
+            cache_creation_tokens: 0,
+            active_tokens_override: (current_in > 0).then_some(current_in),
+            exceeds_200k_tokens: false,
+        });
+    }
+
+    None
+}
+
+fn parse_codex_rate_limits(obj: &Map<String, Value>) -> Vec<QuotaBucket> {
+    let Some(limits) = get_obj_any(obj, &["rate_limits", "rateLimits"]) else {
+        return Vec::new();
+    };
+
+    const BUCKETS: [(&str, QuotaWindow); 4] = [
+        ("primary", QuotaWindow::FiveHour),
+        ("five_hour", QuotaWindow::FiveHour),
+        ("secondary", QuotaWindow::Weekly),
+        ("seven_day", QuotaWindow::Weekly),
+    ];
+
+    let mut out = Vec::new();
+    for (key, default_window) in BUCKETS {
+        let Some(bucket) = get_obj_any(limits, &[key]) else {
+            continue;
+        };
+        let window = match get_u64_any(bucket, &["window_minutes", "windowMinutes"]) {
+            Some(mins) if mins >= 1440 => QuotaWindow::Weekly,
+            Some(_) => QuotaWindow::FiveHour,
+            None => default_window,
+        };
+        let label = match window {
+            QuotaWindow::FiveHour => "5h",
+            QuotaWindow::Weekly => "wk",
+        };
+        if out.iter().any(|b: &QuotaBucket| b.label == label) {
+            continue;
+        }
+        let used_fraction = if let Some(pct) =
+            get_f64_any(bucket, &["used_percent", "used_percentage", "usedPercent"])
+        {
+            (pct / 100.0).clamp(0.0, 1.0)
+        } else if let Some(rem) = get_f64_any(bucket, &["remaining_fraction"]) {
+            (1.0 - rem).clamp(0.0, 1.0)
+        } else {
+            continue;
+        };
+        let reset_at_unix = ["resets_at", "resetsAt", "reset_time"]
+            .iter()
+            .find_map(|k| bucket.get(*k).and_then(parse_timestamp_val));
+        let reset_in_seconds = get_u64_any(bucket, &["resets_in_seconds", "reset_in_seconds"]);
+        out.push(QuotaBucket {
+            key: key.to_string(),
+            label: label.to_string(),
+            window,
+            used_fraction,
+            reset_in_seconds,
+            reset_at_unix,
+        });
+    }
+    out
+}
+
+fn load_local_session(
+    explicit_path: Option<&str>,
+    session_id: Option<&str>,
+    env: Option<&dyn RuntimeEnv>,
+) -> LocalCodexSession {
+    // Only bind to a local rollout when the request explicitly identifies a session path or ID;
+    // never guess another thread's rollout when multiple Codex sessions may be open.
+    let path = if let Some(p) = explicit_path {
+        Some(PathBuf::from(p))
+    } else if let (Some(id), Some(e)) = (session_id, env) {
+        find_codex_session_file(id, e)
+    } else {
+        None
+    };
+
+    let Some(file_path) = path else {
+        return LocalCodexSession::default();
+    };
+    parse_codex_session_file(&file_path).unwrap_or_default()
+}
+
+fn find_codex_session_file(session_id: &str, env: &dyn RuntimeEnv) -> Option<PathBuf> {
+    let codex_home = env
+        .env_var("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env.home_dir().map(|h| h.join(".codex")))?;
+    let sessions_root = codex_home.join("sessions");
+    if !sessions_root.is_dir() {
+        return None;
+    }
+
+    let mut stack = vec![sessions_root];
+    let mut visited = 0usize;
+
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut subdirs = Vec::new();
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > MAX_SESSION_SCAN_ENTRIES {
+                return None;
+            }
+            let path = entry.path();
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_dir() {
+                subdirs.push(path);
+                continue;
+            }
+            if !ft.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.ends_with(".jsonl") && name.contains(session_id) {
+                return Some(path);
+            }
+        }
+        // Sort ascending before pushing onto LIFO stack so newest date directories (e.g. 2026/11/30) are visited first.
+        subdirs.sort();
+        stack.extend(subdirs);
+    }
+
+    None
+}
+
+fn parse_codex_session_file(path: &Path) -> Option<LocalCodexSession> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+
+    let mut file = File::open(path).ok()?;
+    let file_len = meta.len();
+    let mut out = LocalCodexSession::default();
+
+    // Read the first complete record (bounded to 256 KiB) to reliably capture `session_meta`.
+    {
+        let mut reader = BufReader::new((&mut file).take(MAX_FIRST_RECORD_BYTES as u64));
+        let mut first_line = Vec::new();
+        let _ = reader.read_until(b'\n', &mut first_line);
+        if let Ok(Value::Object(map)) =
+            serde_json::from_str::<Value>(String::from_utf8_lossy(&first_line).trim())
+        {
+            process_rollout_record(&map, &mut out);
+        }
+    }
+
+    // Read bounded tail (up to 512 KiB) so the latest `turn_context` and `token_count`
+    // remain visible even after large tool outputs.
+    let seek_pos = file_len.saturating_sub(MAX_SESSION_TAIL_BYTES);
+    if file.seek(SeekFrom::Start(seek_pos)).is_ok() {
+        let mut tail_bytes = Vec::new();
+        let _ = file.read_to_end(&mut tail_bytes);
+        let tail_text = String::from_utf8_lossy(&tail_bytes);
+        let mut lines = tail_text.lines();
+        if seek_pos > 0 {
+            // Skip potentially truncated first line when seeking into the middle of the file.
+            lines.next();
+        }
+        for line in lines {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(trimmed) {
+                process_rollout_record(&map, &mut out);
+            }
+        }
+    }
+
+    Some(out)
+}
+
+fn process_rollout_record(map: &Map<String, Value>, out: &mut LocalCodexSession) {
+    if out.session_start_unix.is_none() {
+        out.session_start_unix = map.get("timestamp").and_then(parse_timestamp_val);
+    }
+
+    let record_type = map.get("type").and_then(Value::as_str);
+    let Some(payload) = get_obj_any(map, &["payload"]) else {
+        return;
+    };
+
+    match record_type {
+        Some("session_meta") => {
+            if let Some(model) = get_str_any(payload, &["model"]) {
+                out.model_id = Some(model);
+            }
+            if out.cwd.is_none() {
+                out.cwd = get_str_any(payload, &["cwd"]);
+            }
+            if out.session_start_unix.is_none() {
+                out.session_start_unix = payload.get("timestamp").and_then(parse_timestamp_val);
+            }
+        }
+        Some("turn_context") => {
+            if let Some(model) = get_str_any(payload, &["model"]) {
+                out.model_id = Some(model);
+            }
+            if let Some(cwd) = get_str_any(payload, &["cwd"]) {
+                out.cwd = Some(cwd);
+            }
+        }
+        _ => {
+            extract_token_event(payload, out);
+        }
+    }
+}
+
+fn extract_token_event(payload: &Map<String, Value>, out: &mut LocalCodexSession) {
+    if get_str_any(payload, &["type"]).as_deref() != Some("token_count") {
+        return;
+    }
+    if let Some(info) = get_obj_any(payload, &["info"]) {
+        let total_usage = get_obj_any(info, &["total_token_usage"]);
+        let last_usage = get_obj_any(info, &["last_token_usage"]);
+        let size = get_u64_any(info, &["model_context_window"]).unwrap_or(0);
+
+        let total_in = total_usage
+            .and_then(|u| get_u64_any(u, &["input_tokens"]))
+            .unwrap_or(0);
+        let total_out = total_usage
+            .and_then(|u| get_u64_any(u, &["output_tokens"]))
+            .unwrap_or(0);
+        // Cumulative cached tokens go to the `tokens` widget; Codex input_tokens already includes cached tokens.
+        let total_cache_read = total_usage
+            .or(last_usage)
+            .and_then(|u| get_u64_any(u, &["cached_input_tokens"]))
+            .unwrap_or(0);
+        let active_context = last_usage
+            .or(total_usage)
+            .and_then(|u| get_u64_any(u, &["input_tokens"]))
+            .unwrap_or(0);
+
+        out.context = Some(ContextWindow {
+            size,
+            used_percentage: if size > 0 && active_context > 0 {
+                Some(((active_context as f64) / (size as f64) * 100.0).clamp(0.0, 100.0))
+            } else {
+                None
+            },
+            total_input_tokens: total_in,
+            total_output_tokens: total_out,
+            current_input_tokens: active_context,
+            cache_read_tokens: total_cache_read,
+            cache_creation_tokens: 0,
+            active_tokens_override: Some(active_context),
+            exceeds_200k_tokens: false,
+        });
+    }
+    let quotas = parse_codex_rate_limits(payload);
+    if !quotas.is_empty() {
+        out.quotas = quotas;
+    }
+}

@@ -27,4 +27,19 @@ pub enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+    /// Run a stdio MCP statusline server
+    Mcp {
+        #[command(subcommand)]
+        target: McpTarget,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum McpTarget {
+    /// Serve the Codex CLI stdio JSON-RPC 2.0 MCP statusline provider
+    Codex {
+        /// Path to an explicit TOML configuration file
+        #[arg(long)]
+        config: Option<PathBuf>,
+    },
 }
