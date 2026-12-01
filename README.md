@@ -7,15 +7,15 @@ Single-binary Rust statusline for **Claude Code**, **Antigravity (`agy`)**, **Ge
 ## Install
 
 ```sh
-# Shell (Linux / macOS)
-curl -fsSL https://raw.githubusercontent.com/abuhamza/omniline/main/packaging/install.sh | sh
+# Homebrew (macOS / Linux)
+brew install abuhamza/tap/omniline
 
-# Homebrew
-brew install https://github.com/abuhamza/omniline/releases/latest/download/omniline.rb
-
-# From source
-cargo install --path .
+# Cargo (prebuilt via cargo-binstall, or compile from crates.io)
+cargo binstall omniline
+cargo install omniline
 ```
+
+Prebuilt `.deb`, `.rpm`, `.tar.gz`, and `.zip` archives are attached to [GitHub Releases](https://github.com/abuhamza/omniline/releases).
 
 ## Quickstart
 
