@@ -2,14 +2,28 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   build:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
     name: Build (${{ matrix.target }})
     strategy:
       fail-fast: false
@@ -38,6 +52,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -57,24 +73,28 @@ jobs:
       - name: Package artifact (Unix)
         if: matrix.archive == 'tar.gz'
         shell: bash
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
           stage="$(mktemp -d)"
           cp "target/${{ matrix.target }}/release/omniline" "${stage}/omniline"
           cp LICENSE README.md "${stage}/"
-          tar -C "${stage}" -czf "dist/omniline-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" omniline LICENSE README.md
+          tar -C "${stage}" -czf "dist/omniline-${TAG_NAME}-${{ matrix.target }}.tar.gz" omniline LICENSE README.md
 
       - name: Package artifact (Windows)
         if: matrix.archive == 'zip'
         shell: pwsh
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $stage = Join-Path $env:RUNNER_TEMP "stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\${{ matrix.target }}\release\omniline.exe" "$stage\omniline.exe"
           Copy-Item LICENSE, README.md "$stage"
-          Compress-Archive -Path "$stage\*" -DestinationPath "dist\omniline-$env:GITHUB_REF_NAME-${{ matrix.target }}.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\omniline-$env:TAG_NAME-${{ matrix.target }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -82,10 +102,13 @@ jobs:
           path: dist/*
 
   publish:
-    needs: build
+    needs: [release-please, build]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
@@ -94,12 +117,14 @@ jobs:
 
       - name: Generate SHA256SUMS and render Homebrew formula
         shell: bash
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: |
           set -euo pipefail
           cd dist
           sha256sum omniline-* > SHA256SUMS.txt
           cd ..
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG_NAME#v}"
           sha_mac_arm="$(awk '/aarch64-apple-darwin\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
           sha_mac_x64="$(awk '/x86_64-apple-darwin\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
           sha_lin_x64="$(awk '/x86_64-unknown-linux-musl\.tar\.gz$/ {print $1}' dist/SHA256SUMS.txt)"
@@ -112,11 +137,9 @@ jobs:
             -e "s/{{SHA256_LINUX_ARM64}}/${sha_lin_arm}/g" \
             packaging/homebrew/omniline.rb > dist/omniline.rb
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/omniline-*
-            dist/SHA256SUMS.txt
-            dist/omniline.rb
-          generate_release_notes: true
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release upload "${TAG_NAME}" dist/omniline-* dist/SHA256SUMS.txt dist/omniline.rb --clobber
