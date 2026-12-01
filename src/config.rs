@@ -415,6 +415,8 @@ pub fn write_file_preserving_target(
                 opts.mode(0o600);
             }
         }
+        #[cfg(not(unix))]
+        let _ = private_mode;
         match opts.open(&candidate) {
             Ok(mut file) => {
                 use std::io::Write;
