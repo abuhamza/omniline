@@ -144,8 +144,7 @@ separator = " :: "
     );
 
     let mut app = EditorApp::load(Some(&cfg_path), &env).expect("load config");
-    // Sequence:
-    // - Add widget ('a' opens picker, Down moves from model -> cwd or Enter adds first; let's pick 'cli' by moving down twice? Wait: let's add first widget, move it up with 'K', move down to 'mode', toggle disabled with Space, delete 'mode' with 'd', cycle theme 't', save 's', quit 'q')
+    // Add first widget, reorder it above `mode`, toggle/delete `mode`, switch theme, save, and quit.
     let _term = run_with_backend(
         &mut app,
         TestBackend::new(110, 28),
