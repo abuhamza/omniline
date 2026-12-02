@@ -1,0 +1,27 @@
+# Changelog
+
+## 0.1.0 (2026-12-02)
+
+
+### Features
+
+* add built-in presets, init, preset apply, and multi-CLI preview ([#9](https://github.com/abuhamza/omniline/issues/9)) ([c38aed6](https://github.com/abuhamza/omniline/commit/c38aed6710edf8c104fe1b195073de38932aac09))
+* add ccstatusline importer and sanitized payload capture ([#10](https://github.com/abuhamza/omniline/issues/10)) ([fcdaa3d](https://github.com/abuhamza/omniline/commit/fcdaa3d244b3405020727ce6f88f4eb12105c566))
+* add Claude Code & Gemini CLI adapters, auto-detect, overrides, and cost/clock/cli widgets ([#5](https://github.com/abuhamza/omniline/issues/5)) ([d98f283](https://github.com/abuhamza/omniline/commit/d98f283267f41b953bca0d29ebd266ac4a0f8e72))
+* add Codex CLI stdio MCP statusline provider ([#6](https://github.com/abuhamza/omniline/issues/6)) ([420c327](https://github.com/abuhamza/omniline/commit/420c327920770c21898b1512ea213ca2f3ee3726))
+* add GitHub Actions CI, cross-platform release packaging, and README ([#13](https://github.com/abuhamza/omniline/issues/13)) ([ffb04f1](https://github.com/abuhamza/omniline/commit/ffb04f1780950e60644fb6032e2e151af3905c73))
+* add interactive ratatui live-preview TUI configurator ([#12](https://github.com/abuhamza/omniline/issues/12)) ([0dd9b17](https://github.com/abuhamza/omniline/commit/0dd9b171d3fb4b9b3ced4801156f39d8a40b4dd6))
+* add local git enrichment widgets and TTL file cache ([#4](https://github.com/abuhamza/omniline/issues/4)) ([42e3a4f](https://github.com/abuhamza/omniline/commit/42e3a4f136c90af6677f6ad90f9ce9c28868f107))
+* add safe CLI installer, uninstaller, and doctor diagnostics ([#11](https://github.com/abuhamza/omniline/issues/11)) ([0dccfbd](https://github.com/abuhamza/omniline/commit/0dccfbd0ff6d8e78fc1182a67e6752bd175c6260))
+* add Starship-style [custom.&lt;name&gt;] shell widgets with TTL cache ([#8](https://github.com/abuhamza/omniline/issues/8)) ([95fcfa0](https://github.com/abuhamza/omniline/commit/95fcfa0a4a08c72fe368680a4ef7e730130d8b5b))
+* add unified quota widget with burn-rate pacing and warnings ([#3](https://github.com/abuhamza/omniline/issues/3)) ([26762c5](https://github.com/abuhamza/omniline/commit/26762c5060814a07b9a037489338ae7ea28dfe22))
+* add visual engine with Powerline/Pills, 6 themes, Nerd Font fallback, and responsive width truncation ([#7](https://github.com/abuhamza/omniline/issues/7)) ([10d01e3](https://github.com/abuhamza/omniline/commit/10d01e3cb50d727a06bc975370418407b5cc90af))
+* scaffold omniline crate and agy render tracer bullet ([#2](https://github.com/abuhamza/omniline/issues/2)) ([7e09767](https://github.com/abuhamza/omniline/commit/7e09767d37c5a3eed10fa674b105a093e5cc679c))
+
+
+### Bug Fixes
+
+* check draft visibility with the release publisher token ([45f46c7](https://github.com/abuhamza/omniline/commit/45f46c74951c8cc6836d4e8d31a773c37e9da1c0))
+* prepare Omniline for its first public release ([8d84851](https://github.com/abuhamza/omniline/commit/8d84851dd7233c7e476a3b9201bc3332830acd4c))
+* run packaging after a successful rehearsal setup ([48ba746](https://github.com/abuhamza/omniline/commit/48ba746e0399b2897afc713e559b4334d83f8450))
+* silence unused private_mode warning on non-Unix targets ([1245fb9](https://github.com/abuhamza/omniline/commit/1245fb9d7d767370f5bdb806618a4f21e1ca7bab))
