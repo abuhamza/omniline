@@ -59,7 +59,7 @@ fi
 
 tar -xzf "$tmp_dir/$archive" -C "$tmp_dir" omniline
 version=$("$tmp_dir/omniline" --version) ||
-    fail "the downloaded binary could not run on this system (Linux ARM64 requires glibc)"
+    fail "the downloaded binary could not run on this system (Linux ARM64 requires glibc 2.39 or later)"
 [ "$version" = "omniline ${tag#v}" ] || fail "downloaded binary reported an unexpected version"
 
 mkdir -p -- "$install_dir"

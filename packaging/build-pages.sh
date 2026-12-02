@@ -125,6 +125,7 @@ if [[ ! "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
+shopt -s nullglob
 for tag in "${tags[@]}"; do
   tag_dir="$releases_dir/$tag"
   if [[ ! -f "$tag_dir/SHA256SUMS.txt" ]]; then
@@ -133,7 +134,17 @@ for tag in "${tags[@]}"; do
   fi
   (
     cd "$tag_dir"
-    grep -E '  .*\.(deb|rpm)$' SHA256SUMS.txt | sha256sum -c -
+    checksums=$(grep -E '^[0-9a-fA-F]{64}  [^/]+\.(deb|rpm)$' SHA256SUMS.txt) || {
+      echo "build-pages.sh: no package checksums found for $tag" >&2
+      exit 1
+    }
+    for package in *.deb *.rpm; do
+      if ! awk -v file="$package" '$2 == file { count++ } END { exit(count != 1) }' <<< "$checksums"; then
+        echo "build-pages.sh: expected exactly one checksum for $tag/$package" >&2
+        exit 1
+      fi
+    done
+    sha256sum --strict -c - <<< "$checksums"
   )
 done
 
@@ -171,7 +182,6 @@ mkdir -p \
   "$out_dir/apt/dists/stable/main/binary-amd64" \
   "$out_dir/apt/dists/stable/main/binary-arm64"
 
-shopt -s nullglob
 deb_files=("$releases_dir"/*/*.deb)
 if [[ "${#deb_files[@]}" -eq 0 ]]; then
   echo "build-pages.sh: no .deb packages found" >&2

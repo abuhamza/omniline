@@ -1178,7 +1178,8 @@
                 <span>Select any widget to trace</span>
               </div>
               <div class="toml-code">
-                <div><span class="toml-key">theme</span> = <span class="toml-str">"catppuccin"</span> &nbsp; <span class="toml-key">style</span> = <span class="toml-str">"pills"</span></div>
+                <div><span class="toml-key">theme</span> = <span class="toml-str">"catppuccin"</span></div>
+                <div><span class="toml-key">style</span> = <span class="toml-str">"pills"</span></div>
                 <div><span class="toml-key">lines</span> = [</div>
                 <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="cli">"cli"</button>, <button type="button" class="toml-token" data-seg="model">"model"</button>, <button type="button" class="toml-token is-traced" data-seg="quota">"quota"</button>, <button type="button" class="toml-token" data-seg="context_bar">"context_bar"</button>],</div>
                 <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="git_branch">"git_branch"</button>, <button type="button" class="toml-token" data-seg="git_diff">"git_diff"</button>, <button type="button" class="toml-token" data-seg="repo">"repo"</button>],</div>
@@ -1204,7 +1205,7 @@
                 <path d="M8 1.5L13 3.5V7.5C13 10.9 10.8 13.4 8 14.5C5.2 13.4 3 10.9 3 7.5V3.5L8 1.5Z"/>
                 <path d="M5.75 8L7.25 9.5L10.5 6.25"/>
               </svg>
-              SHA-256 &amp; GPG verified
+              <span id="install-verification">SHA-256 checksum</span>
             </span>
           </div>
 
@@ -1222,7 +1223,7 @@
           </div>
 
           <p class="install-note" id="install-note">
-            Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
+            Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Re-run to upgrade, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
           </p>
           <span class="sr-only" id="copy-status" aria-live="polite"></span>
         </div>
@@ -1393,26 +1394,32 @@ omniline doctor</code></pre>
       var INSTALL_CHANNELS = {
         shell: {
           cmd: "curl -fsSL " + PAGES_URL + "/install.sh | sh",
-          note: "Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a version with <code>sh -s -- v" + VERSION + "</code>."
+          verification: "SHA-256 checksum",
+          note: "Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Re-run to upgrade, or pin a version with <code>sh -s -- v" + VERSION + "</code>."
         },
         brew: {
           cmd: "brew install abuhamza/tap/omniline",
-          note: "Supports Apple Silicon, Intel macOS, Linux x64, and Linux ARM64 via <a href=\"https://github.com/abuhamza/homebrew-tap\">abuhamza/homebrew-tap</a>. Upgrade with <code>brew upgrade omniline</code>."
+          verification: "SHA-256 checksum",
+          note: "Supports Apple Silicon, Intel macOS, Linux x64, and Linux ARM64 (glibc 2.39 or later) via <a href=\"https://github.com/abuhamza/homebrew-tap\">abuhamza/homebrew-tap</a>. Upgrade with <code>brew upgrade omniline</code>."
         },
         apt: {
           cmd: "sudo mkdir -p /etc/apt/keyrings\ncurl -fsSL " + PAGES_URL + "/omniline.gpg | sudo tee /etc/apt/keyrings/omniline.gpg >/dev/null\necho \"deb [signed-by=/etc/apt/keyrings/omniline.gpg] " + PAGES_URL + "/apt stable main\" | sudo tee /etc/apt/sources.list.d/omniline.list >/dev/null\nsudo apt update && sudo apt install omniline",
-          note: "GPG-signed multi-arch APT repository (<code>amd64</code> and <code>arm64</code>). Public key: <a href=\"gpg.key\">gpg.key</a>. Future releases arrive via <code>sudo apt upgrade</code>."
+          verification: "GPG-signed metadata",
+          note: "APT repository for <code>amd64</code> and <code>arm64</code> (glibc 2.39 or later on ARM64). See the <a href=\"gpg.key\">public signing key</a>. Upgrade with <code>sudo apt upgrade</code>."
         },
         dnf: {
           cmd: "sudo curl -fsSLo /etc/yum.repos.d/omniline.repo " + PAGES_URL + "/omniline.repo\nsudo dnf install omniline",
-          note: "GPG-signed RPM packages and metadata (<code>x86_64</code> and <code>aarch64</code>). Repo file: <a href=\"omniline.repo\">omniline.repo</a>. Upgrade with <code>sudo dnf upgrade</code>."
+          verification: "GPG-signed packages and metadata",
+          note: "RPM repository for <code>x86_64</code> and <code>aarch64</code> (glibc 2.39 or later on ARM64). See the <a href=\"omniline.repo\">repository file</a>. Upgrade with <code>sudo dnf upgrade</code>."
         },
         ps: {
           cmd: "powershell -ExecutionPolicy ByPass -c \"irm " + PAGES_URL + "/install.ps1 | iex\"",
+          verification: "SHA-256 checksum",
           note: "Verifies SHA-256 against <code>SHA256SUMS.txt</code>, installs <code>omniline.exe</code> into <code>%USERPROFILE%\\.local\\bin</code>, and updates your user <code>Path</code>."
         },
         scoop: {
           cmd: "scoop install " + PAGES_URL + "/omniline.json",
+          verification: "SHA-256 checksum",
           note: "Installs the SHA-256 verified Windows x64 archive directly from <a href=\"omniline.json\">omniline.json</a> without adding a separate bucket."
         }
       };
@@ -1521,6 +1528,7 @@ omniline doctor</code></pre>
       var tabs = Array.prototype.slice.call(document.querySelectorAll(".install-tab"));
       var installCmd = document.getElementById("install-cmd");
       var installNote = document.getElementById("install-note");
+      var installVerification = document.getElementById("install-verification");
       var copyStatus = document.getElementById("copy-status");
 
       function selectChannel(channelKey) {
@@ -1533,6 +1541,7 @@ omniline doctor</code></pre>
         });
         installCmd.textContent = spec.cmd;
         installNote.innerHTML = spec.note;
+        installVerification.textContent = spec.verification;
       }
 
       tabs.forEach(function (tab, idx) {

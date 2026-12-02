@@ -168,6 +168,16 @@ jobs:
             --latest-tag v0.1.0 \
             --output "$tmp/site"
 
+          cp "$rel_dir/omniline_0.1.0_amd64.deb" "$rel_dir/unlisted.deb"
+          if ./packaging/build-pages.sh \
+            --releases-dir "$tmp/releases" \
+            --latest-tag v0.1.0 \
+            --output "$tmp/unlisted-site" > "$tmp/unlisted.log" 2>&1; then
+            echo 'Pages accepted a package without a checksum.' >&2
+            exit 1
+          fi
+          grep -Fx 'build-pages.sh: expected exactly one checksum for v0.1.0/unlisted.deb' "$tmp/unlisted.log"
+
   gate:
     name: CI gate
     runs-on: ubuntu-latest

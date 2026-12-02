@@ -112,6 +112,7 @@ jobs:
             packages: rpm
             deb_arch: arm64
             rpm_arch: aarch64
+            glibc_min: '2.39'
           - os: macos-15-intel
             target: x86_64-apple-darwin
             archive: tar.gz
@@ -175,14 +176,25 @@ jobs:
         shell: bash
         env:
           TAG_NAME: ${{ needs.prepare.outputs.tag }}
+          GLIBC_MIN: ${{ matrix.glibc_min }}
         run: |
           set -euo pipefail
           version="${TAG_NAME#v}"
           mkdir -p dist
 
+          binary="target/${{ matrix.target }}/release/omniline"
+          if [[ -n "$GLIBC_MIN" ]]; then
+            required_glibc=$(readelf --version-info "$binary" \
+              | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | cut -d_ -f2 | sort -Vu | tail -n 1)
+            if ! dpkg --compare-versions "$required_glibc" le "$GLIBC_MIN"; then
+              echo "The binary requires glibc $required_glibc, above the supported $GLIBC_MIN baseline." >&2
+              exit 1
+            fi
+          fi
+
           deb_root="$(mktemp -d)"
           mkdir -p "${deb_root}/DEBIAN" "${deb_root}/usr/bin"
-          install -m 0755 "target/${{ matrix.target }}/release/omniline" "${deb_root}/usr/bin/omniline"
+          install -m 0755 "$binary" "${deb_root}/usr/bin/omniline"
           cat > "${deb_root}/DEBIAN/control" <<EOF
           Package: omniline
           Version: ${version}
@@ -193,7 +205,14 @@ jobs:
           Description: Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI
           Homepage: https://github.com/abuhamza/omniline
           EOF
+          if [[ -n "$GLIBC_MIN" ]]; then
+            printf 'Depends: libc6 (>= %s)\n' "$GLIBC_MIN" >> "$deb_root/DEBIAN/control"
+          fi
           dpkg-deb --build --root-owner-group "${deb_root}" "dist/omniline_${version}_${{ matrix.deb_arch }}.deb"
+          if [[ -n "$GLIBC_MIN" ]]; then
+            dpkg-deb -f "dist/omniline_${version}_${{ matrix.deb_arch }}.deb" Depends \
+              | grep -Fx "libc6 (>= $GLIBC_MIN)"
+          fi
           deb_check="$(mktemp -d)"
           dpkg-deb --extract "dist/omniline_${version}_${{ matrix.deb_arch }}.deb" "$deb_check"
           "$deb_check/usr/bin/omniline" --version
@@ -206,6 +225,10 @@ jobs:
           else
             rpm_release="0.dev"
           fi
+          rpm_requires=""
+          if [[ -n "$GLIBC_MIN" ]]; then
+            rpm_requires="Requires: glibc >= $GLIBC_MIN"
+          fi
           cat > "${rpm_top}/SPECS/omniline.spec" <<EOF
           %define debug_package %{nil}
           %define _build_id_links none
@@ -216,6 +239,7 @@ jobs:
           Summary: Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI
           License: MIT
           URL: https://github.com/abuhamza/omniline
+          ${rpm_requires}
 
           %description
           Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI.
@@ -230,6 +254,9 @@ jobs:
           rpmbuild -bb --define "_topdir ${rpm_top}" --target "${{ matrix.rpm_arch }}-linux" "${rpm_top}/SPECS/omniline.spec"
           cp "${rpm_top}/RPMS/${{ matrix.rpm_arch }}"/omniline-*.rpm dist/
           rpm -qpl dist/omniline-*.rpm | grep -Fx /usr/bin/omniline
+          if [[ -n "$GLIBC_MIN" ]]; then
+            rpm -qp --requires dist/omniline-*.rpm | grep -Fx "glibc >= $GLIBC_MIN"
+          fi
 
       - name: Package artifact (Windows)
         if: matrix.archive == 'zip'
@@ -318,19 +345,31 @@ jobs:
           gh release upload "${TAG_NAME}" dist/omniline-* dist/omniline_* dist/SHA256SUMS.txt dist/omniline.rb --clobber
           gh release edit "${TAG_NAME}" --draft=false
 
+  homebrew:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    steps:
       - name: Push Homebrew formula to tap
         env:
+          GH_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG_NAME: ${{ needs.prepare.outputs.tag }}
         if: ${{ env.HOMEBREW_TAP_DEPLOY_KEY != '' || env.HOMEBREW_TAP_TOKEN != '' }}
         run: |
           set -euo pipefail
-          tap_dir="$(mktemp -d)"
-          ssh_dir="$(mktemp -d)"
-          chmod 700 "$ssh_dir"
-          trap 'rm -rf "$tap_dir" "$ssh_dir"' EXIT
+          latest_tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ "$TAG_NAME" != "$latest_tag" ]]; then
+            echo "Skipping tap update for $TAG_NAME because $latest_tag is the latest release."
+            exit 0
+          fi
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf "$work_dir"' EXIT
+          tap_dir="$work_dir/tap"
+          gh release download "$TAG_NAME" -R "$GITHUB_REPOSITORY" --pattern omniline.rb --dir "$work_dir"
           if [ -n "${HOMEBREW_TAP_DEPLOY_KEY}" ]; then
+            ssh_dir="$work_dir/ssh"
+            mkdir -m 700 "$ssh_dir"
             printf '%s\n' "${HOMEBREW_TAP_DEPLOY_KEY}" > "${ssh_dir}/id_ed25519"
             chmod 600 "${ssh_dir}/id_ed25519"
             printf 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n' > "${ssh_dir}/known_hosts"
@@ -340,7 +379,7 @@ jobs:
             git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/abuhamza/homebrew-tap.git" "${tap_dir}"
           fi
           mkdir -p "${tap_dir}/Formula"
-          cp dist/omniline.rb "${tap_dir}/Formula/omniline.rb"
+          cp "$work_dir/omniline.rb" "${tap_dir}/Formula/omniline.rb"
           cd "${tap_dir}"
           if ! git diff --quiet -- Formula/omniline.rb || [ -n "$(git status --porcelain -- Formula/omniline.rb)" ]; then
             git config user.name "github-actions[bot]"
@@ -350,16 +389,26 @@ jobs:
             git push
           fi
 
-      - name: Publish to crates.io
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        if: ${{ env.CARGO_REGISTRY_TOKEN != '' }}
+  crates-io:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH_TO_CRATES: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.PUBLISH_TO_CRATES == 'true'
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+
+      - name: Install Rust
+        if: env.PUBLISH_TO_CRATES == 'true'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        if: ${{ env.CARGO_REGISTRY_TOKEN != '' }}
+        if: env.PUBLISH_TO_CRATES == 'true'
         run: cargo publish --locked
 
   pages:

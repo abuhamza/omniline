@@ -12,6 +12,8 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, a
 
 Install a prebuilt binary for your platform without manual downloads. Git is optional and enables the workspace widgets. All channels are also listed on the [install page](https://abuhamza.github.io/omniline/).
 
+Prebuilt Linux ARM64 binaries require glibc 2.39 or later across all installation channels.
+
 ### Quick install (one-liner)
 
 **macOS and Linux**
