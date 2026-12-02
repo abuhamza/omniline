@@ -1,6 +1,6 @@
 # Releasing Omniline
 
-CI runs formatting, Clippy, and tests on pull requests and branch pushes, with Linux, macOS, and Windows coverage. The Release workflow runs Release Please after a successful push CI run on `main`.
+CI runs formatting, Clippy, and tests on pull requests and pushes to `main`, with Linux, macOS, and Windows coverage. The Release workflow runs Release Please after a successful push CI run on `main`.
 
 ## Rehearse packaging
 
@@ -13,3 +13,16 @@ Release Please needs permission to open a release PR. Configure the repository-s
 Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
 
 GitHub Releases provides the binary packages. The optional `HOMEBREW_TAP_TOKEN` updates `abuhamza/homebrew-tap` when that tap exists. The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
+
+## Protect main when the repository goes public
+
+GitHub Free supports branch protection on public repositories. Once the repository is public, apply the [main branch protection settings](github-main-protection.json).
+
+```sh
+gh api --method PUT repos/abuhamza/omniline/branches/main/protection \
+  --input docs/github-main-protection.json
+```
+
+The rule requires a pull request and an up-to-date **CI gate**, applies to administrators, and blocks force pushes and branch deletion. The approval count is zero for a solo maintainer. Keep Actions token permissions read-only by default and leave fork workflows on the `pull_request` event.
+
+Review the repository's branches, tags, issues, and existing Actions output before changing visibility. [GitHub's visibility settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) and [branch protection guide](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule).
