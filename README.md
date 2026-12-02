@@ -10,34 +10,57 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, a
 
 ## Install
 
-Install a prebuilt binary for your platform. Git is optional and enables the workspace widgets.
+Install a prebuilt binary for your platform without manual downloads. Git is optional and enables the workspace widgets. All channels are also listed on the [install page](https://abuhamza.github.io/omniline/).
 
-### macOS and Linux
+### Quick install (one-liner)
 
-The [shell installer](packaging/install.sh) selects the right archive, checks its SHA-256 checksum, and installs the binary into `~/.local/bin` without `sudo`.
-
-```sh
-curl -fsSLo omniline-install.sh https://raw.githubusercontent.com/abuhamza/omniline/main/packaging/install.sh &&
-  sh omniline-install.sh
-```
-
-Run the same command to upgrade. If your shell cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in your terminal.
-
-### Linux system packages
-
-Download a `.deb` for Debian or Ubuntu, or an `.rpm` for Fedora, from the [latest release](https://github.com/abuhamza/omniline/releases/latest). Packages are available for x64 and ARM64. Run the command from your download directory, using the filename you downloaded. These examples use the v0.1.0 x64 packages.
+**macOS and Linux**
 
 ```sh
-# Debian or Ubuntu
-sudo apt install ./omniline_0.1.0_amd64.deb
-
-# Fedora
-sudo dnf install ./omniline-0.1.0-1.x86_64.rpm
+curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh
 ```
 
-### Windows
+The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Re-run to upgrade, or pin a version with `sh -s -- v0.1.0`. If your shell cannot find `omniline`, add `~/.local/bin` to your `PATH`.
 
-Download the Windows x64 ZIP from the [latest release](https://github.com/abuhamza/omniline/releases/latest), extract it, and add the folder containing `omniline.exe` to your user `Path`. Open a new terminal and run `omniline --version`.
+**Windows (PowerShell)**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://abuhamza.github.io/omniline/install.ps1 | iex"
+```
+
+The [PowerShell installer](packaging/install.ps1) verifies the SHA-256 checksum, installs `omniline.exe` into `%USERPROFILE%\.local\bin`, and adds it to your user `Path`.
+
+### Homebrew (macOS and Linux)
+
+```sh
+brew install abuhamza/tap/omniline
+```
+
+### Linux package repositories (APT and DNF)
+
+Add the signed repository once to install and receive updates through your system package manager (`amd64`/`x86_64` and `arm64`/`aarch64`).
+
+**Debian and Ubuntu**
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://abuhamza.github.io/omniline/omniline.gpg | sudo tee /etc/apt/keyrings/omniline.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/omniline.gpg] https://abuhamza.github.io/omniline/apt stable main" | sudo tee /etc/apt/sources.list.d/omniline.list >/dev/null
+sudo apt update && sudo apt install omniline
+```
+
+**Fedora and RHEL**
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/omniline.repo https://abuhamza.github.io/omniline/omniline.repo
+sudo dnf install omniline
+```
+
+### Windows (Scoop)
+
+```powershell
+scoop install https://abuhamza.github.io/omniline/omniline.json
+```
 
 ## Set up your statusline
 

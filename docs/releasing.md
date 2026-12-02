@@ -12,7 +12,11 @@ Release Please needs permission to open a release PR. Configure the repository-s
 
 Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
 
-GitHub Releases provides the binary packages. The optional `HOMEBREW_TAP_TOKEN` updates `abuhamza/homebrew-tap` when that tap exists. The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
+GitHub Releases provides the binary packages. After publishing a release:
+
+- `HOMEBREW_TAP_DEPLOY_KEY` (write-enabled SSH deploy key on `abuhamza/homebrew-tap`, with `HOMEBREW_TAP_TOKEN` supported as a fallback) pushes the rendered `Formula/omniline.rb` to `abuhamza/homebrew-tap`.
+- The `Pages` workflow (`.github/workflows/pages.yml`) runs automatically via `workflow_call` (and on pushes to `main` touching `packaging/**`), using `PACKAGE_SIGNING_KEY` (matching `packaging/gpg.pub.asc`) to build, self-verify, and deploy the signed APT and RPM repositories, Scoop manifest (`omniline.json`), one-line installers (`install.sh` and `install.ps1`), and install page to `https://abuhamza.github.io/omniline/`.
+- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
 
 ## Protect main when the repository goes public
 

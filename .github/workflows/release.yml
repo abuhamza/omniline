@@ -320,13 +320,25 @@ jobs:
 
       - name: Push Homebrew formula to tap
         env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG_NAME: ${{ needs.prepare.outputs.tag }}
-        if: ${{ env.HOMEBREW_TAP_TOKEN != '' }}
+        if: ${{ env.HOMEBREW_TAP_DEPLOY_KEY != '' || env.HOMEBREW_TAP_TOKEN != '' }}
         run: |
           set -euo pipefail
           tap_dir="$(mktemp -d)"
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/abuhamza/homebrew-tap.git" "${tap_dir}"
+          ssh_dir="$(mktemp -d)"
+          chmod 700 "$ssh_dir"
+          trap 'rm -rf "$tap_dir" "$ssh_dir"' EXIT
+          if [ -n "${HOMEBREW_TAP_DEPLOY_KEY}" ]; then
+            printf '%s\n' "${HOMEBREW_TAP_DEPLOY_KEY}" > "${ssh_dir}/id_ed25519"
+            chmod 600 "${ssh_dir}/id_ed25519"
+            printf 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n' > "${ssh_dir}/known_hosts"
+            export GIT_SSH_COMMAND="ssh -i ${ssh_dir}/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o StrictHostKeyChecking=yes"
+            git clone "git@github.com:abuhamza/homebrew-tap.git" "${tap_dir}"
+          else
+            git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/abuhamza/homebrew-tap.git" "${tap_dir}"
+          fi
           mkdir -p "${tap_dir}/Formula"
           cp dist/omniline.rb "${tap_dir}/Formula/omniline.rb"
           cd "${tap_dir}"
@@ -349,3 +361,13 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         if: ${{ env.CARGO_REGISTRY_TOKEN != '' }}
         run: cargo publish --locked
+
+  pages:
+    needs: [publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    secrets: inherit

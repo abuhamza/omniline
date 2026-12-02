@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>omniline — Unified terminal statusline for AI coding CLIs</title>
+  <meta name="description" content="One configurable Rust statusline for Claude Code, Antigravity CLI, Codex CLI, and Gemini CLI. Install via Homebrew, shell script, APT, DNF, PowerShell, or Scoop.">
+  <style>
+    :root {
+      --bg: #11111b;
+      --surface: #181825;
+      --surface-2: #1e1e2e;
+      --border: #313244;
+      --text: #cdd6f4;
+      --muted: #a6adc8;
+      --accent: #89b4fa;
+      --green: #a6e3a1;
+      --mauve: #cba6f7;
+      --peach: #fab387;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 2rem;
+      letter-spacing: -0.03em;
+      color: #fff;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(166, 227, 161, 0.12);
+      color: var(--green);
+      border: 1px solid rgba(166, 227, 161, 0.35);
+    }
+
+    nav {
+      display: flex;
+      gap: 1.25rem;
+      font-size: 0.95rem;
+    }
+
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      margin: 0 0 2rem;
+      max-width: 72ch;
+    }
+
+    .lead strong { color: var(--text); font-weight: 600; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    .tab:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .tab[aria-selected="true"] {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    .panel.active { display: block; }
+
+    .panel-note {
+      margin: 0.7rem 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .code-wrap {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    pre {
+      margin: 0;
+      padding: 0.95rem 4.75rem 0.95rem 1rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.55rem;
+      appearance: none;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .copy-btn.copied {
+      border-color: var(--green);
+      color: var(--green);
+    }
+
+    h2 {
+      font-size: 1.2rem;
+      margin: 2.25rem 0 0.85rem;
+      color: #fff;
+    }
+
+    .shot {
+      margin: 0 0 2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .shot figcaption {
+      padding: 0.7rem 1rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div class="brand">
+        <h1>omniline</h1>
+        <span class="badge">v{{VERSION}}</span>
+      </div>
+      <nav>
+        <a href="https://github.com/{{REPO}}">GitHub</a>
+        <a href="https://github.com/{{REPO}}/releases/latest">Releases</a>
+        <a href="https://github.com/abuhamza/homebrew-tap">Homebrew Tap</a>
+      </nav>
+    </header>
+
+    <p class="lead">
+      One configurable terminal statusline for <strong>Claude Code</strong>, <strong>Antigravity CLI</strong>, and <strong>Codex CLI</strong>, with a JSON renderer for <strong>Gemini CLI</strong>. Install directly with your package manager or a single command.
+    </p>
+
+    <div class="tabs" role="tablist" aria-label="Install method">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="panel-shell" id="tab-shell">Shell (macOS/Linux)</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-brew" id="tab-brew">Homebrew</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-apt" id="tab-apt">Debian / Ubuntu</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-dnf" id="tab-dnf">Fedora / RHEL</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-ps" id="tab-ps">Windows PowerShell</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-scoop" id="tab-scoop">Windows Scoop</button>
+    </div>
+
+    <section class="panel active" role="tabpanel" id="panel-shell" aria-labelledby="tab-shell">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>curl -fsSL {{PAGES_URL}}/install.sh | sh</code></pre>
+      </div>
+      <p class="panel-note">Verifies the SHA-256 checksum and installs into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a release with <code>sh -s -- v{{VERSION}}</code>.</p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-brew" aria-labelledby="tab-brew">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>brew install abuhamza/tap/omniline</code></pre>
+      </div>
+      <p class="panel-note">Supports Apple Silicon, Intel macOS, Linux x64, and Linux ARM64. Upgrade anytime with <code>brew upgrade omniline</code>.</p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-apt" aria-labelledby="tab-apt">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>sudo mkdir -p /etc/apt/keyrings
+curl -fsSL {{PAGES_URL}}/omniline.gpg | sudo tee /etc/apt/keyrings/omniline.gpg &gt;/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/omniline.gpg] {{PAGES_URL}}/apt stable main" | sudo tee /etc/apt/sources.list.d/omniline.list &gt;/dev/null
+sudo apt update &amp;&amp; sudo apt install omniline</code></pre>
+      </div>
+      <p class="panel-note">Signed APT repository for <code>amd64</code> and <code>arm64</code>. Future releases arrive automatically via <code>sudo apt upgrade</code>.</p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-dnf" aria-labelledby="tab-dnf">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>sudo curl -fsSLo /etc/yum.repos.d/omniline.repo {{PAGES_URL}}/omniline.repo
+sudo dnf install omniline</code></pre>
+      </div>
+      <p class="panel-note">Signed RPM repository for <code>x86_64</code> and <code>aarch64</code>. Future releases arrive automatically via <code>sudo dnf upgrade</code>.</p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-ps" aria-labelledby="tab-ps">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>powershell -ExecutionPolicy ByPass -c "irm {{PAGES_URL}}/install.ps1 | iex"</code></pre>
+      </div>
+      <p class="panel-note">Verifies the SHA-256 checksum, installs <code>omniline.exe</code> into <code>%USERPROFILE%\.local\bin</code>, and updates your user <code>Path</code>.</p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-scoop" aria-labelledby="tab-scoop">
+      <div class="code-wrap">
+        <button class="copy-btn" type="button">Copy</button>
+        <pre><code>scoop install {{PAGES_URL}}/omniline.json</code></pre>
+      </div>
+      <p class="panel-note">Installs the verified Windows x64 release directly through Scoop without adding a custom bucket.</p>
+    </section>
+
+    <h2>Set up your statusline</h2>
+    <div class="code-wrap">
+      <button class="copy-btn" type="button">Copy</button>
+      <pre><code>omniline init
+omniline edit
+omniline install
+omniline doctor</code></pre>
+    </div>
+
+    <h2>Live preview editor</h2>
+    <figure class="shot">
+      <img src="images/editor.png" alt="Omniline editor showing a three-line Antigravity preview with model, agent state, quotas, context usage, and Git worktree.">
+      <figcaption><code>omniline edit</code> with built-in Antigravity sample data, the Dracula theme, and pill segments.</figcaption>
+    </figure>
+
+    <footer>
+      <span>MIT License &middot; <a href="https://github.com/{{REPO}}">{{REPO}}</a></span>
+      <div class="footer-links">
+        <a href="install.sh">install.sh</a>
+        <a href="install.ps1">install.ps1</a>
+        <a href="gpg.key">gpg.key</a>
+        <a href="omniline.repo">omniline.repo</a>
+        <a href="omniline.json">omniline.json</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+      var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t === tab)); });
+          panels.forEach(function (p) {
+            p.classList.toggle('active', p.id === tab.getAttribute('aria-controls'));
+          });
+        });
+      });
+
+      document.querySelectorAll('.copy-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var code = btn.parentElement.querySelector('code');
+          if (!code || !navigator.clipboard) return;
+          navigator.clipboard.writeText(code.textContent).then(function () {
+            btn.textContent = 'Copied';
+            btn.classList.add('copied');
+            setTimeout(function () {
+              btn.textContent = 'Copy';
+              btn.classList.remove('copied');
+            }, 1500);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
