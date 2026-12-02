@@ -4,7 +4,7 @@ CI runs formatting, Clippy, and tests on pull requests and branch pushes, with L
 
 ## Rehearse packaging
 
-Dispatch **Release** from the branch or commit you want to test, with `draft_tag` empty. The workflow builds five target binaries on matching runner architectures. It extracts the tar and ZIP archives and invokes the packaged binaries. For Linux, it also builds a `.deb` and an `.rpm`, runs the extracted `.deb` binary, and checks the RPM file list. The packages are available as workflow artifacts.
+Dispatch **Release** on the branch or tag you want to test, with `draft_tag` empty. The workflow builds five target binaries on matching runner architectures. It extracts the tar and ZIP archives and invokes the packaged binaries. For Linux, it also builds a `.deb` and an `.rpm`, runs the extracted `.deb` binary, and checks the RPM file list. The packages are available as workflow artifacts.
 
 ## Publish a version
 

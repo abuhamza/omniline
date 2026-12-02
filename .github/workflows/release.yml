@@ -81,7 +81,6 @@ jobs:
             echo 'A stable version tag and the main workflow ref are required to publish a draft.' >&2
             exit 1
           fi
-          [[ "$(gh release view "$TAG_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]
           sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG_NAME}" --jq .sha)
           green=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
             --commit "$sha" --event push --status success --limit 1 --json databaseId --jq length)
@@ -264,6 +263,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Confirm the release is still a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if [[ "$(gh release view "$TAG_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]]; then
+            echo "$TAG_NAME must be a draft release." >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.ref }}
