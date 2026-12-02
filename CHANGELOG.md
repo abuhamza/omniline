@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/abuhamza/omniline/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* add a checksummed installer for prebuilt releases ([#15](https://github.com/abuhamza/omniline/issues/15)) ([abfd705](https://github.com/abuhamza/omniline/commit/abfd705981bb6b0f39fa8a0d0363bf01c1406a03))
+* add Homebrew tap, GitHub Pages installers, and signed APT/RPM repos ([#17](https://github.com/abuhamza/omniline/issues/17)) ([4cc0ba4](https://github.com/abuhamza/omniline/commit/4cc0ba4e3ccb22d2027f03c66fd750da2a8423c2))
+
 ## 0.1.0 (2026-12-02)
 
 
