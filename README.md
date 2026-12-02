@@ -10,13 +10,34 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, a
 
 ## Install
 
-Build from a checkout with the stable Rust toolchain. Git is used for workspace widgets.
+Install a prebuilt binary for your platform. Git is optional and enables the workspace widgets.
+
+### macOS and Linux
+
+The [shell installer](packaging/install.sh) selects the right archive, checks its SHA-256 checksum, and installs the binary into `~/.local/bin` without `sudo`.
 
 ```sh
-cargo install --locked --path .
+curl -fsSLo omniline-install.sh https://raw.githubusercontent.com/abuhamza/omniline/main/packaging/install.sh &&
+  sh omniline-install.sh
 ```
 
-When a version is published, [GitHub Releases](https://github.com/abuhamza/omniline/releases) provides checksummed archives for Linux x64 and arm64, macOS Intel and Apple Silicon, and Windows x64, plus `.deb` and `.rpm` packages for Linux. Extract the archive and put the `omniline` binary on your `PATH`.
+Run the same command to upgrade. If your shell cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in your terminal.
+
+### Linux system packages
+
+Download a `.deb` for Debian or Ubuntu, or an `.rpm` for Fedora, from the [latest release](https://github.com/abuhamza/omniline/releases/latest). Packages are available for x64 and ARM64. Run the command from your download directory, using the filename you downloaded. These examples use the v0.1.0 x64 packages.
+
+```sh
+# Debian or Ubuntu
+sudo apt install ./omniline_0.1.0_amd64.deb
+
+# Fedora
+sudo dnf install ./omniline-0.1.0-1.x86_64.rpm
+```
+
+### Windows
+
+Download the Windows x64 ZIP from the [latest release](https://github.com/abuhamza/omniline/releases/latest), extract it, and add the folder containing `omniline.exe` to your user `Path`. Open a new terminal and run `omniline --version`.
 
 ## Set up your statusline
 
@@ -84,7 +105,10 @@ Built-in widgets use telemetry supplied by your CLI and local Git or session dat
 
 ## Development
 
+From a checkout, use the stable Rust toolchain.
+
 ```sh
+cargo install --locked --path .
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets
