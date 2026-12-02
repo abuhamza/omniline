@@ -148,12 +148,13 @@ if [[ ! "$win_sha" =~ ^[0-9a-f]{64}$ ]]; then
 fi
 
 rm -rf "$out_dir"
-mkdir -p "$out_dir/images"
+mkdir -p "$out_dir/images" "$out_dir/fonts"
 touch "$out_dir/.nojekyll"
 
 install -m 0755 packaging/install.sh "$out_dir/install.sh"
 install -m 0644 packaging/install.ps1 "$out_dir/install.ps1"
 cp docs/images/editor.png "$out_dir/images/editor.png"
+cp packaging/fonts/*.woff2 "$out_dir/fonts/"
 
 sed \
   -e "s|{{VERSION}}|${latest_version}|g" \

@@ -3,364 +3,1715 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>omniline — Unified terminal statusline for AI coding CLIs</title>
-  <meta name="description" content="One configurable Rust statusline for Claude Code, Antigravity CLI, Codex CLI, and Gemini CLI. Install via Homebrew, shell script, APT, DNF, PowerShell, or Scoop.">
+  <title>omniline: Unified Rust statusline for AI coding CLIs</title>
+  <meta name="description" content="Single-binary Rust statusline for Claude Code, Antigravity CLI, Codex CLI, and Gemini CLI. Shared config.toml, quota burn-rate pacing, live TUI editor, and zero-download installs.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121417'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3' fill='%2310B981'/%3E%3C/svg%3E">
   <style>
-    :root {
-      --bg: #11111b;
-      --surface: #181825;
-      --surface-2: #1e1e2e;
-      --border: #313244;
-      --text: #cdd6f4;
-      --muted: #a6adc8;
-      --accent: #89b4fa;
-      --green: #a6e3a1;
-      --mauve: #cba6f7;
-      --peach: #fab387;
-      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("fonts/barlow-condensed-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Barlow Condensed";
+      src: url("fonts/barlow-condensed-700.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Hanken Grotesk";
+      src: url("fonts/hanken-grotesk-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Hanken Grotesk";
+      src: url("fonts/hanken-grotesk-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("fonts/jetbrains-mono-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("fonts/jetbrains-mono-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
     }
 
-    * { box-sizing: border-box; }
+    :root {
+      --color-chassis: #121417;
+      --color-bay: #1B1F24;
+      --color-bay-active: #1F242B;
+      --color-well: #0D1014;
+      --color-bezel: #2C333C;
+      --color-bezel-strong: #3B4451;
+      --color-ink: #E6EAF0;
+      --color-ink-muted: #9AA8BA;
+      --color-amber: #F59E0B;
+      --color-amber-hover: #FBBF24;
+      --color-amber-tint: rgba(245, 158, 11, 0.16);
+      --color-tally-ok: #10B981;
+      --color-tally-ok-tint: rgba(16, 185, 129, 0.14);
+      --color-tally-warn: #EF4444;
+      --font-display: "Barlow Condensed", sans-serif;
+      --font-body: "Hanken Grotesk", sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+      --ease-tally: cubic-bezier(0.16, 1, 0.3, 1);
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --space-xs: 6px;
+      --space-sm: 12px;
+      --space-md: 18px;
+      --space-lg: 28px;
+      --space-xl: 56px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scrollbar-color: var(--color-bezel-strong) var(--color-chassis);
+      scrollbar-width: thin;
+    }
 
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--sans);
-      line-height: 1.6;
+      background: var(--color-chassis);
+      color: var(--color-ink);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.55;
+      caret-color: var(--color-amber);
       -webkit-font-smoothing: antialiased;
     }
 
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    .container {
-      max-width: 920px;
-      margin: 0 auto;
-      padding: 2.5rem 1.25rem 4rem;
+    ::selection {
+      background: rgba(245, 158, 11, 0.28);
+      color: #FFFFFF;
     }
 
-    header {
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: var(--color-chassis); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--color-bezel-strong);
+      border: 2px solid var(--color-chassis);
+      border-radius: 999px;
+    }
+
+    a {
+      color: var(--color-ink);
+      text-decoration: underline;
+      text-decoration-color: var(--color-bezel-strong);
+      text-underline-offset: 0.22em;
+      transition: color 180ms var(--ease-tally), text-decoration-color 180ms var(--ease-tally);
+    }
+
+    a:hover {
+      color: var(--color-amber);
+      text-decoration-color: var(--color-amber);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--color-amber);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .icon {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      display: inline-block;
+    }
+
+    .chassis {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0 32px;
+    }
+
+    /* Top broadcast rack header */
+    .rack-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 16px 0 14px;
+      border-bottom: 1px solid var(--color-bezel);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #FFFFFF;
+    }
+
+    .brand:hover { color: #FFFFFF; }
+
+    .tally-led {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      background: var(--color-tally-ok);
+      flex: none;
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-size: 1.75rem;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .version-chip {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-ink-muted);
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 2px 7px;
+    }
+
+    .rack-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.94rem;
+      font-weight: 600;
+    }
+
+    .rack-nav a {
+      color: var(--color-ink-muted);
+      text-decoration: none;
+      padding: 4px 0;
+    }
+
+    .rack-nav a:hover { color: #FFFFFF; }
+
+    /* First-viewport Master Control Console */
+    .console-deck {
+      padding: 18px 0 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .upper-deck {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .multiview-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .multiview-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      flex: 1;
+    }
+
+    .monitor-bay {
+      appearance: none;
+      text-align: left;
+      font: inherit;
+      color: var(--color-ink);
+      background: #161A1F;
+      border: 1px solid #252B33;
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      min-width: 0;
+      transition:
+        border-color 240ms var(--ease-tally),
+        background-color 240ms var(--ease-tally);
+    }
+
+    .monitor-bay:hover {
+      background: var(--color-bay);
+      border-color: var(--color-bezel-strong);
+    }
+
+    .monitor-bay.is-active {
+      background: var(--color-bay-active);
+      border-color: var(--color-amber);
+    }
+
+    .bay-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-ink-muted);
+    }
+
+    .bay-channel {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tally-pill {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 3px;
+      flex: none;
+      background: var(--color-well);
+      color: var(--color-ink-muted);
+      border: 1px solid var(--color-bezel);
+    }
+
+    .monitor-bay.is-active .tally-pill {
+      background: var(--color-tally-ok);
+      color: #071A12;
+      border-color: var(--color-tally-ok);
+    }
+
+    .umd-screen {
+      background: var(--color-well);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.65;
+      font-variant-numeric: tabular-nums;
+      color: #DCE3EC;
+      overflow-x: auto;
+    }
+
+    .umd-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+    }
+
+    .seg {
+      border-radius: 3px;
+      padding: 0 4px;
+      margin: 0 -4px;
+      transition: background-color 180ms var(--ease-tally), color 180ms var(--ease-tally);
+    }
+
+    .seg-cli { color: #10B981; font-weight: 600; }
+    .seg-model { color: #93C5FD; }
+    .seg-state { color: #F59E0B; }
+    .seg-quota { color: #FCD34D; }
+    .seg-ctx { color: #C4B5FD; }
+    .seg-git { color: #86EFAC; }
+    .seg-meta { color: var(--color-ink-muted); }
+
+    .seg.is-traced {
+      background: var(--color-amber);
+      color: #121417;
+      font-weight: 600;
+    }
+
+    .bay-hook-line {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--color-ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Inline widget glossary readout */
+    .signal-readout {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      font-size: 0.88rem;
+    }
+
+    .signal-body {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 10px;
+      min-width: 0;
+    }
+
+    .signal-key {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #121417;
+      background: var(--color-amber);
+      padding: 1px 7px;
+      border-radius: 3px;
+    }
+
+    .signal-desc { color: var(--color-ink); }
+
+    .sample-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--color-ink-muted);
+      white-space: nowrap;
+    }
+
+    /* Right deck: headline + traceable config.toml */
+    .control-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .hero-copy h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(2.55rem, 4vw, 3.75rem);
+      font-weight: 700;
+      line-height: 0.96;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+      color: #FFFFFF;
+    }
+
+    .hero-lead {
+      margin: 12px 0 0;
+      font-size: 1.04rem;
+      line-height: 1.5;
+      color: var(--color-ink-muted);
+      max-width: 56ch;
+    }
+
+    .hero-lead strong { color: var(--color-ink); font-weight: 600; }
+
+    .toml-panel {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .toml-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--color-bezel);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--color-ink-muted);
+    }
+
+    .toml-code {
+      background: var(--color-well);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.7;
+      color: #CBD5E1;
+      overflow-x: auto;
+    }
+
+    .toml-key { color: #93C5FD; }
+    .toml-str { color: #86EFAC; }
+    .toml-comment { color: #8A99AD; }
+
+    .toml-token {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(245, 158, 11, 0.12);
+      color: #FCD34D;
+      font-family: var(--font-mono);
+      font-size: inherit;
+      line-height: 1.35;
+      padding: 0 5px;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-tally), color 160ms var(--ease-tally), border-color 160ms var(--ease-tally);
+    }
+
+    .toml-token:hover,
+    .toml-token.is-traced {
+      background: var(--color-amber);
+      color: #121417;
+      border-color: var(--color-amber);
+      font-weight: 600;
+    }
+
+    /* Full-width Zero-Download Install Bay */
+    .install-bay {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel-strong);
+      border-radius: var(--radius-md);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .install-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+    }
+
+    .install-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .install-tab {
+      appearance: none;
+      background: var(--color-well);
+      color: var(--color-ink-muted);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      min-height: 36px;
+      cursor: pointer;
+      transition: border-color 180ms var(--ease-tally), color 180ms var(--ease-tally), background-color 180ms var(--ease-tally);
+    }
+
+    .install-tab:hover {
+      color: #FFFFFF;
+      border-color: var(--color-bezel-strong);
+    }
+
+    .install-tab[aria-selected="true"] {
+      background: var(--color-bay-active);
+      color: #FFFFFF;
+      border-color: var(--color-amber);
+    }
+
+    .install-verify {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: var(--color-ink-muted);
+    }
+
+    .install-verify .icon { color: var(--color-tally-ok); }
+
+    .install-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .cmd-well {
+      background: var(--color-well);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      overflow-x: auto;
+      display: flex;
+      align-items: center;
+    }
+
+    .cmd-well pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--color-tally-ok);
+      white-space: pre;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: 1px solid var(--color-amber);
+      background: var(--color-amber);
+      color: #121417;
+      font-family: var(--font-body);
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 0 22px;
+      min-height: 46px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: background-color 180ms var(--ease-tally), border-color 180ms var(--ease-tally);
+    }
+
+    .btn-primary:hover {
+      background: var(--color-amber-hover);
+      border-color: var(--color-amber-hover);
+    }
+
+    .btn-primary.is-copied {
+      background: var(--color-tally-ok);
+      border-color: var(--color-tally-ok);
+      color: #071A12;
+    }
+
+    .install-note {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--color-ink-muted);
+    }
+
+    .install-note code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      color: var(--color-ink);
+    }
+
+    /* Section rhythm: more space above headings than below */
+    .studio-section {
+      padding-top: var(--space-xl);
+      border-top: 1px solid var(--color-bezel);
+      margin-top: var(--space-xl);
+    }
+
+    .studio-section:first-of-type {
+      margin-top: 12px;
+    }
+
+    .section-head {
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 0.75rem 1.5rem;
-      margin-bottom: 1.25rem;
+      gap: 10px 24px;
+      margin-bottom: 20px;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    h1 {
+    .studio-section h2 {
       margin: 0;
-      font-family: var(--mono);
-      font-size: 2rem;
-      letter-spacing: -0.03em;
-      color: #fff;
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 2.8vw, 2.45rem);
+      font-weight: 700;
+      line-height: 1.04;
+      letter-spacing: -0.015em;
+      text-wrap: balance;
+      color: #FFFFFF;
     }
 
-    .badge {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      padding: 0.15rem 0.55rem;
-      border-radius: 999px;
-      background: rgba(166, 227, 161, 0.12);
-      color: var(--green);
-      border: 1px solid rgba(166, 227, 161, 0.35);
+    .section-sub {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--color-ink-muted);
+      max-width: 62ch;
     }
 
-    nav {
+    /* Passage 2: Live Theme, Style & Width Calibration Bench */
+    .bench-frame {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      padding: 20px;
       display: flex;
-      gap: 1.25rem;
-      font-size: 0.95rem;
+      flex-direction: column;
+      gap: 18px;
     }
 
-    .lead {
-      font-size: 1.08rem;
-      color: var(--muted);
-      margin: 0 0 2rem;
-      max-width: 72ch;
-    }
-
-    .lead strong { color: var(--text); font-weight: 600; }
-
-    .tabs {
+    .bench-controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-bottom: 0.85rem;
+      align-items: center;
+      gap: 14px 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--color-bezel);
     }
 
-    .tab {
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .control-label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--color-ink-muted);
+      margin-right: 4px;
+    }
+
+    .ctrl-btn {
       appearance: none;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      font-family: var(--mono);
-      font-size: 0.85rem;
-      padding: 0.45rem 0.8rem;
-      border-radius: 8px;
+      background: var(--color-well);
+      color: var(--color-ink-muted);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      min-height: 34px;
       cursor: pointer;
-      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+      transition: border-color 160ms var(--ease-tally), color 160ms var(--ease-tally), background-color 160ms var(--ease-tally);
     }
 
-    .tab:hover {
-      border-color: var(--accent);
-      color: var(--text);
+    .ctrl-btn:hover { color: #FFFFFF; border-color: var(--color-bezel-strong); }
+
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--color-bay-active);
+      border-color: var(--color-amber);
+      color: #FFFFFF;
     }
 
-    .tab[aria-selected="true"] {
-      background: var(--surface-2);
-      border-color: var(--accent);
-      color: #fff;
+    .width-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
     }
 
-    .panel {
-      display: none;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.15rem 1.25rem;
-      margin-bottom: 2rem;
+    .width-control input[type="range"] {
+      width: 150px;
+      accent-color: var(--color-amber);
+      cursor: pointer;
     }
 
-    .panel.active { display: block; }
-
-    .panel-note {
-      margin: 0.7rem 0 0;
-      font-size: 0.9rem;
-      color: var(--muted);
+    .width-readout {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-amber);
+      min-width: 70px;
+      text-align: right;
     }
 
-    .code-wrap {
-      position: relative;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-
-    pre {
-      margin: 0;
-      padding: 0.95rem 4.75rem 0.95rem 1rem;
+    .bench-viewport {
+      background: var(--color-well);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 18px;
       overflow-x: auto;
-      font-family: var(--mono);
-      font-size: 0.88rem;
-      line-height: 1.55;
-      color: var(--text);
     }
 
-    .copy-btn {
-      position: absolute;
-      top: 0.55rem;
-      right: 0.55rem;
-      appearance: none;
-      background: var(--surface-2);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      padding: 0.3rem 0.6rem;
-      cursor: pointer;
+    .terminal-frame {
+      margin: 0 auto;
+      border: 1px dashed var(--color-bezel-strong);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.8;
+      font-variant-numeric: tabular-nums;
+      transition: width 220ms var(--ease-tally);
     }
 
-    .copy-btn:hover {
-      border-color: var(--accent);
-      color: #fff;
-    }
-
-    .copy-btn.copied {
-      border-color: var(--green);
-      color: var(--green);
-    }
-
-    h2 {
-      font-size: 1.2rem;
-      margin: 2.25rem 0 0.85rem;
-      color: #fff;
-    }
-
-    .shot {
-      margin: 0 0 2rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+    .sim-line {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
       overflow: hidden;
+      min-height: 30px;
     }
 
-    .shot img {
+    .sim-line + .sim-line { margin-top: 6px; }
+
+    .sim-seg {
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .sim-style-plain .sim-seg { padding: 0 2px; }
+    .sim-style-plain .sim-sep { padding: 0 8px; opacity: 0.5; }
+
+    .sim-style-pills .sim-seg {
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-right: 6px;
+    }
+
+    .sim-style-powerline .sim-seg {
+      padding: 2px 10px;
+    }
+
+    .sim-chev {
+      width: 10px;
+      height: 24px;
+      flex: none;
       display: block;
-      width: 100%;
-      height: auto;
     }
 
-    .shot figcaption {
-      padding: 0.7rem 1rem;
-      font-size: 0.88rem;
-      color: var(--muted);
-      border-top: 1px solid var(--border);
-    }
-
-    footer {
-      margin-top: 3rem;
-      padding-top: 1.25rem;
-      border-top: 1px solid var(--border);
+    .bench-foot {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 0.75rem 1.5rem;
+      gap: 8px 16px;
+      font-size: 0.84rem;
+      color: var(--color-ink-muted);
+    }
+
+    .bench-foot code {
+      font-family: var(--font-mono);
+      font-size: 0.82em;
+      color: var(--color-ink);
+    }
+
+    /* Passage 3: TUI Editor Evidence & Setup */
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .editor-frame {
+      margin: 0;
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .editor-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: var(--color-well);
+    }
+
+    .editor-frame figcaption {
+      padding: 12px 16px;
+      border-top: 1px solid var(--color-bezel);
       font-size: 0.88rem;
-      color: var(--muted);
+      color: var(--color-ink-muted);
+    }
+
+    .editor-frame figcaption code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--color-ink);
+    }
+
+    .setup-panel {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .setup-panel h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      font-weight: 700;
+      line-height: 1.05;
+      color: #FFFFFF;
+    }
+
+    .setup-panel p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--color-ink-muted);
+    }
+
+    .setup-panel code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      color: var(--color-ink);
+    }
+
+    .setup-cmd-wrap {
+      background: var(--color-well);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      overflow-x: auto;
+    }
+
+    .setup-cmd-wrap pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.7;
+      color: var(--color-ink);
+    }
+
+    .btn-secondary {
+      appearance: none;
+      background: var(--color-well);
+      color: var(--color-ink);
+      border: 1px solid var(--color-bezel-strong);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 9px 14px;
+      min-height: 40px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: border-color 160ms var(--ease-tally), color 160ms var(--ease-tally);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--color-amber);
+      color: var(--color-amber);
+    }
+
+    .btn-secondary.is-copied {
+      border-color: var(--color-tally-ok);
+      color: var(--color-tally-ok);
+    }
+
+    /* Passage 4: Honest Per-CLI Protocol Patchbay Table */
+    .table-wrap {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.92rem;
+    }
+
+    th {
+      font-family: var(--font-body);
+      font-weight: 600;
+      color: var(--color-ink-muted);
+      background: var(--color-well);
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--color-bezel);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--color-bezel);
+      vertical-align: top;
+      color: var(--color-ink);
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    td code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--color-tally-ok);
+      white-space: nowrap;
+    }
+
+    .proto-muted { color: var(--color-ink-muted); }
+
+    /* Footer */
+    .rack-footer {
+      margin-top: var(--space-xl);
+      padding: 24px 0 40px;
+      border-top: 1px solid var(--color-bezel);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px 24px;
+      font-size: 0.88rem;
+      color: var(--color-ink-muted);
     }
 
     .footer-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 1rem;
-      font-family: var(--mono);
-      font-size: 0.82rem;
+      gap: 10px 18px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+    }
+
+    @media (max-width: 1120px) {
+      .upper-deck {
+        grid-template-columns: 1fr;
+      }
+      .control-col {
+        order: -1;
+      }
+      .editor-grid {
+        grid-template-columns: 1fr;
+      }
+      .width-control {
+        margin-left: 0;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .chassis { padding: 0 16px; }
+      .rack-header { flex-wrap: wrap; gap: 10px 16px; }
+      .rack-nav { gap: 12px; font-size: 0.84rem; }
+      .multiview-grid { grid-template-columns: 1fr; }
+      .install-row { grid-template-columns: 1fr; }
+      .btn-primary { width: 100%; }
+      .studio-section { padding-top: 40px; margin-top: 40px; }
+      .bench-frame { padding: 14px; }
+      .table-wrap { padding: 12px; overflow-x: visible; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      tbody tr {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--color-bezel);
+      }
+      tbody tr:first-child { padding-top: 4px; }
+      tbody tr:last-child { border-bottom: none; padding-bottom: 4px; }
+      td {
+        padding: 6px 0;
+        border-bottom: none;
+      }
+      td::before {
+        content: attr(data-label);
+        display: block;
+        font-family: var(--font-body);
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--color-ink-muted);
+        margin-bottom: 2px;
+      }
+      td code { white-space: normal; word-break: break-word; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <header>
-      <div class="brand">
-        <h1>omniline</h1>
-        <span class="badge">v{{VERSION}}</span>
-      </div>
-      <nav>
+  <div class="chassis">
+    <header class="rack-header">
+      <a class="brand" href="#top" id="top">
+        <span class="tally-led" aria-hidden="true"></span>
+        <span class="brand-name">omniline</span>
+        <span class="version-chip">v{{VERSION}}</span>
+      </a>
+      <nav class="rack-nav" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#workbench">Workbench</a>
+        <a href="#editor">TUI Editor</a>
+        <a href="#protocols">Protocols</a>
         <a href="https://github.com/{{REPO}}">GitHub</a>
-        <a href="https://github.com/{{REPO}}/releases/latest">Releases</a>
-        <a href="https://github.com/abuhamza/homebrew-tap">Homebrew Tap</a>
       </nav>
     </header>
 
-    <p class="lead">
-      One configurable terminal statusline for <strong>Claude Code</strong>, <strong>Antigravity CLI</strong>, and <strong>Codex CLI</strong>, with a JSON renderer for <strong>Gemini CLI</strong>. Install directly with your package manager or a single command.
-    </p>
+    <main>
+      <section class="console-deck" aria-label="Live CLI multiviewer and quick install">
+        <div class="upper-deck">
+          <div class="multiview-col">
+            <div class="multiview-grid" role="group" aria-label="Active CLI monitor bays">
+              <button type="button" class="monitor-bay is-active" data-cli="agy" aria-pressed="true">
+                <div class="bay-bar">
+                  <span class="bay-channel">CH 01 / ANTIGRAVITY (AGY)</span>
+                  <span class="tally-pill">ON AIR</span>
+                </div>
+                <div class="umd-screen">
+                  <div class="umd-line">
+                    <span class="seg seg-cli" data-seg="cli">agy</span>
+                    <span class="seg seg-model" data-seg="model">gemini-2.5-pro</span>
+                    <span class="seg seg-state" data-seg="agent_state">Executing</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-quota" data-seg="quota">quota 62% 1h14m</span>
+                    <span class="seg seg-ctx" data-seg="context_bar">ctx 78% [======--]</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-git" data-seg="git_branch">main</span>
+                    <span class="seg seg-git" data-seg="git_diff">+42 -9</span>
+                    <span class="seg seg-meta" data-seg="repo">worktree/omniline</span>
+                  </div>
+                </div>
+                <div class="bay-hook-line">omniline install --cli agy</div>
+              </button>
 
-    <div class="tabs" role="tablist" aria-label="Install method">
-      <button class="tab" role="tab" aria-selected="true" aria-controls="panel-shell" id="tab-shell">Shell (macOS/Linux)</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-brew" id="tab-brew">Homebrew</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-apt" id="tab-apt">Debian / Ubuntu</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-dnf" id="tab-dnf">Fedora / RHEL</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-ps" id="tab-ps">Windows PowerShell</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="panel-scoop" id="tab-scoop">Windows Scoop</button>
-    </div>
+              <button type="button" class="monitor-bay" data-cli="claude" aria-pressed="false">
+                <div class="bay-bar">
+                  <span class="bay-channel">CH 02 / CLAUDE CODE</span>
+                  <span class="tally-pill">STANDBY</span>
+                </div>
+                <div class="umd-screen">
+                  <div class="umd-line">
+                    <span class="seg seg-cli" data-seg="cli">claude</span>
+                    <span class="seg seg-model" data-seg="model">sonnet-4.5 (high)</span>
+                    <span class="seg seg-state" data-seg="cost">$0.42</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-meta" data-seg="tokens">118k tok</span>
+                    <span class="seg seg-quota" data-seg="quota">quota 48% 2h05m</span>
+                    <span class="seg seg-ctx" data-seg="context_bar">ctx 51%</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-git" data-seg="git_branch">feat/repos</span>
+                    <span class="seg seg-git" data-seg="git_diff">+18 -3</span>
+                    <span class="seg seg-meta" data-seg="repo">omniline</span>
+                  </div>
+                </div>
+                <div class="bay-hook-line">omniline install --cli claude</div>
+              </button>
 
-    <section class="panel active" role="tabpanel" id="panel-shell" aria-labelledby="tab-shell">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>curl -fsSL {{PAGES_URL}}/install.sh | sh</code></pre>
-      </div>
-      <p class="panel-note">Verifies the SHA-256 checksum and installs into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a release with <code>sh -s -- v{{VERSION}}</code>.</p>
-    </section>
+              <button type="button" class="monitor-bay" data-cli="codex" aria-pressed="false">
+                <div class="bay-bar">
+                  <span class="bay-channel">CH 03 / CODEX CLI (MCP)</span>
+                  <span class="tally-pill">STANDBY</span>
+                </div>
+                <div class="umd-screen">
+                  <div class="umd-line">
+                    <span class="seg seg-cli" data-seg="cli">codex</span>
+                    <span class="seg seg-model" data-seg="model">gpt-5.2 (med)</span>
+                    <span class="seg seg-state" data-seg="agent_state">Running</span>
+                    <span class="seg seg-meta" data-seg="tokens">48k tok</span>
+                    <span class="seg seg-ctx" data-seg="context_bar">ctx 41%</span>
+                    <span class="seg seg-git" data-seg="git_branch">main</span>
+                  </div>
+                </div>
+                <div class="bay-hook-line">omniline install --cli codex</div>
+              </button>
 
-    <section class="panel" role="tabpanel" id="panel-brew" aria-labelledby="tab-brew">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>brew install abuhamza/tap/omniline</code></pre>
-      </div>
-      <p class="panel-note">Supports Apple Silicon, Intel macOS, Linux x64, and Linux ARM64. Upgrade anytime with <code>brew upgrade omniline</code>.</p>
-    </section>
+              <button type="button" class="monitor-bay" data-cli="gemini" aria-pressed="false">
+                <div class="bay-bar">
+                  <span class="bay-channel">CH 04 / GEMINI CLI</span>
+                  <span class="tally-pill">STANDBY</span>
+                </div>
+                <div class="umd-screen">
+                  <div class="umd-line">
+                    <span class="seg seg-cli" data-seg="cli">gemini</span>
+                    <span class="seg seg-model" data-seg="model">gemini-2.5-flash</span>
+                    <span class="seg seg-ctx" data-seg="context_bar">ctx 34%</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-git" data-seg="git_branch">main</span>
+                    <span class="seg seg-meta" data-seg="repo">omniline</span>
+                  </div>
+                </div>
+                <div class="bay-hook-line">omniline render --cli gemini</div>
+              </button>
+            </div>
 
-    <section class="panel" role="tabpanel" id="panel-apt" aria-labelledby="tab-apt">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>sudo mkdir -p /etc/apt/keyrings
-curl -fsSL {{PAGES_URL}}/omniline.gpg | sudo tee /etc/apt/keyrings/omniline.gpg &gt;/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/omniline.gpg] {{PAGES_URL}}/apt stable main" | sudo tee /etc/apt/sources.list.d/omniline.list &gt;/dev/null
-sudo apt update &amp;&amp; sudo apt install omniline</code></pre>
-      </div>
-      <p class="panel-note">Signed APT repository for <code>amd64</code> and <code>arm64</code>. Future releases arrive automatically via <code>sudo apt upgrade</code>.</p>
-    </section>
+            <div class="signal-readout" aria-live="polite">
+              <div class="signal-body">
+                <span class="signal-key" id="readout-key">quota</span>
+                <span class="signal-desc" id="readout-desc">Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.</span>
+              </div>
+              <span class="sample-tag">Sample session telemetry</span>
+            </div>
+          </div>
 
-    <section class="panel" role="tabpanel" id="panel-dnf" aria-labelledby="tab-dnf">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>sudo curl -fsSLo /etc/yum.repos.d/omniline.repo {{PAGES_URL}}/omniline.repo
-sudo dnf install omniline</code></pre>
-      </div>
-      <p class="panel-note">Signed RPM repository for <code>x86_64</code> and <code>aarch64</code>. Future releases arrive automatically via <code>sudo dnf upgrade</code>.</p>
-    </section>
+          <div class="control-col">
+            <div class="hero-copy">
+              <h1>One calibrated status strip for every AI coding CLI.</h1>
+              <p class="hero-lead">
+                Single-binary Rust statusline for <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>Codex CLI</strong>, and <strong>Gemini CLI</strong>. Share one <code>config.toml</code>, pace rolling quotas, and inspect widgets live.
+              </p>
+            </div>
 
-    <section class="panel" role="tabpanel" id="panel-ps" aria-labelledby="tab-ps">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>powershell -ExecutionPolicy ByPass -c "irm {{PAGES_URL}}/install.ps1 | iex"</code></pre>
-      </div>
-      <p class="panel-note">Verifies the SHA-256 checksum, installs <code>omniline.exe</code> into <code>%USERPROFILE%\.local\bin</code>, and updates your user <code>Path</code>.</p>
-    </section>
+            <div class="toml-panel" aria-label="Interactive config.toml traceability">
+              <div class="toml-bar">
+                <span>~/.config/omniline/config.toml</span>
+                <span>Select any widget to trace</span>
+              </div>
+              <div class="toml-code">
+                <div><span class="toml-key">theme</span> = <span class="toml-str">"catppuccin"</span> &nbsp; <span class="toml-key">style</span> = <span class="toml-str">"pills"</span></div>
+                <div><span class="toml-key">lines</span> = [</div>
+                <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="cli">"cli"</button>, <button type="button" class="toml-token" data-seg="model">"model"</button>, <button type="button" class="toml-token is-traced" data-seg="quota">"quota"</button>, <button type="button" class="toml-token" data-seg="context_bar">"context_bar"</button>],</div>
+                <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="git_branch">"git_branch"</button>, <button type="button" class="toml-token" data-seg="git_diff">"git_diff"</button>, <button type="button" class="toml-token" data-seg="repo">"repo"</button>],</div>
+                <div>]</div>
+                <div><span class="toml-comment"># per-CLI overrides + [custom.&lt;name&gt;] shell widgets</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-    <section class="panel" role="tabpanel" id="panel-scoop" aria-labelledby="tab-scoop">
-      <div class="code-wrap">
-        <button class="copy-btn" type="button">Copy</button>
-        <pre><code>scoop install {{PAGES_URL}}/omniline.json</code></pre>
-      </div>
-      <p class="panel-note">Installs the verified Windows x64 release directly through Scoop without adding a custom bucket.</p>
-    </section>
+        <div class="install-bay" id="install">
+          <div class="install-top">
+            <div class="install-tabs" role="tablist" aria-label="Install channel">
+              <button class="install-tab" type="button" role="tab" id="tab-shell" aria-selected="true" data-channel="shell">Shell (macOS / Linux)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-brew" aria-selected="false" data-channel="brew">Homebrew</button>
+              <button class="install-tab" type="button" role="tab" id="tab-apt" aria-selected="false" data-channel="apt">APT (Debian / Ubuntu)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-dnf" aria-selected="false" data-channel="dnf">DNF (Fedora / RHEL)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-ps" aria-selected="false" data-channel="ps">PowerShell (Windows)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-scoop" aria-selected="false" data-channel="scoop">Scoop (Windows)</button>
+            </div>
+            <span class="install-verify">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 1.5L13 3.5V7.5C13 10.9 10.8 13.4 8 14.5C5.2 13.4 3 10.9 3 7.5V3.5L8 1.5Z"/>
+                <path d="M5.75 8L7.25 9.5L10.5 6.25"/>
+              </svg>
+              SHA-256 &amp; GPG verified
+            </span>
+          </div>
 
-    <h2>Set up your statusline</h2>
-    <div class="code-wrap">
-      <button class="copy-btn" type="button">Copy</button>
-      <pre><code>omniline init
+          <div class="install-row">
+            <div class="cmd-well">
+              <pre><code id="install-cmd">curl -fsSL {{PAGES_URL}}/install.sh | sh</code></pre>
+            </div>
+            <button type="button" class="btn-primary" id="copy-install-btn">
+              <svg class="icon" id="copy-install-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
+                <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
+              </svg>
+              <span id="copy-install-label">Copy Command</span>
+            </button>
+          </div>
+
+          <p class="install-note" id="install-note">
+            Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
+          </p>
+          <span class="sr-only" id="copy-status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="studio-section" id="workbench">
+        <div class="section-head">
+          <h2>Theme, segment engine, and narrow-width calibration</h2>
+          <p class="section-sub">Test all six built-in themes, three segment engines, and responsive truncation from 50 to 120 columns before installing.</p>
+        </div>
+
+        <div class="bench-frame">
+          <div class="bench-controls">
+            <div class="control-group" role="group" aria-label="Color theme">
+              <span class="control-label">Theme</span>
+              <button type="button" class="ctrl-btn" data-theme="catppuccin" aria-pressed="true">Catppuccin</button>
+              <button type="button" class="ctrl-btn" data-theme="tokyo-night" aria-pressed="false">Tokyo Night</button>
+              <button type="button" class="ctrl-btn" data-theme="nord" aria-pressed="false">Nord</button>
+              <button type="button" class="ctrl-btn" data-theme="dracula" aria-pressed="false">Dracula</button>
+              <button type="button" class="ctrl-btn" data-theme="gruvbox" aria-pressed="false">Gruvbox</button>
+              <button type="button" class="ctrl-btn" data-theme="ansi" aria-pressed="false">ANSI</button>
+            </div>
+
+            <div class="control-group" role="group" aria-label="Segment style">
+              <span class="control-label">Style</span>
+              <button type="button" class="ctrl-btn" data-style="pills" aria-pressed="true">Pills</button>
+              <button type="button" class="ctrl-btn" data-style="powerline" aria-pressed="false">Powerline</button>
+              <button type="button" class="ctrl-btn" data-style="plain" aria-pressed="false">Plain</button>
+            </div>
+
+            <div class="control-group" role="group" aria-label="Sample CLI payload">
+              <span class="control-label">Feed</span>
+              <button type="button" class="ctrl-btn" data-feed="agy" aria-pressed="true">Antigravity</button>
+              <button type="button" class="ctrl-btn" data-feed="claude" aria-pressed="false">Claude</button>
+              <button type="button" class="ctrl-btn" data-feed="codex" aria-pressed="false">Codex</button>
+              <button type="button" class="ctrl-btn" data-feed="gemini" aria-pressed="false">Gemini</button>
+            </div>
+
+            <label class="width-control">
+              <span class="control-label">Width</span>
+              <input type="range" id="width-slider" min="50" max="120" value="104" step="2" aria-label="Simulated terminal width in columns">
+              <span class="width-readout" id="width-readout">104 cols</span>
+            </label>
+          </div>
+
+          <div class="bench-viewport">
+            <div class="terminal-frame sim-style-pills" id="sim-frame" style="width: 104ch;"></div>
+          </div>
+
+          <div class="bench-foot">
+            <span id="sim-summary">Interactive simulation using built-in sample payloads: all segments visible at 104 cols.</span>
+            <span>Equivalent CLI check: <code id="sim-cli-cmd">omniline preview --cli agy --width 104</code></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="studio-section" id="editor">
+        <div class="section-head">
+          <h2>Interactive ratatui configurator and safe hook wiring</h2>
+          <p class="section-sub">Toggle widgets, reorder lines, cycle themes and presets live in your terminal, and wire CLI hooks with automatic settings backups.</p>
+        </div>
+
+        <div class="editor-grid">
+          <figure class="editor-frame">
+            <img src="images/editor.png" width="1190" height="627" alt="Omniline interactive ratatui editor showing a three-line Antigravity statusline preview with Dracula theme, pill segments, widget list, and settings inspector.">
+            <figcaption>Real terminal capture of <code>omniline edit</code> with built-in Antigravity sample telemetry, the Dracula theme, and pill segments.</figcaption>
+          </figure>
+
+          <div class="setup-panel">
+            <h3>Configure and wire in four commands</h3>
+            <p><code>omniline install</code> detects installed CLIs, writes a full backup before modifying settings, and <code>omniline doctor</code> verifies config parsing and hook health.</p>
+            <div class="setup-cmd-wrap">
+              <pre><code id="setup-cmd">omniline init
 omniline edit
-omniline install
+omniline install --cli claude
 omniline doctor</code></pre>
-    </div>
+            </div>
+            <button type="button" class="btn-secondary" id="copy-setup-btn">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
+                <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
+              </svg>
+              <span id="copy-setup-label">Copy Setup Sequence</span>
+            </button>
+            <p>Already using <code>ccstatusline</code>? Preview migration with <code>omniline import ccstatusline --dry-run</code>. Roll back any hook anytime via <code>omniline uninstall --restore-backup</code>.</p>
+          </div>
+        </div>
+      </section>
 
-    <h2>Live preview editor</h2>
-    <figure class="shot">
-      <img src="images/editor.png" alt="Omniline editor showing a three-line Antigravity preview with model, agent state, quotas, context usage, and Git worktree.">
-      <figcaption><code>omniline edit</code> with built-in Antigravity sample data, the Dracula theme, and pill segments.</figcaption>
-    </figure>
+      <section class="studio-section" id="protocols">
+        <div class="section-head">
+          <h2>Per-CLI protocol integration matrix</h2>
+          <p class="section-sub">Omniline adapts to each tool's native hook or transport without overclaiming unsupported features.</p>
+        </div>
 
-    <footer>
-      <span>MIT License &middot; <a href="https://github.com/{{REPO}}">{{REPO}}</a></span>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">CLI</th>
+                <th scope="col">Integration</th>
+                <th scope="col">Wiring Command</th>
+                <th scope="col">Telemetry Surfaced</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="CLI"><strong>Claude Code</strong></td>
+                <td data-label="Integration">Native <code>statusLine</code> command</td>
+                <td data-label="Wiring Command"><code>omniline install --cli claude</code></td>
+                <td data-label="Telemetry Surfaced" class="proto-muted">Model and effort, token totals, context pressure, session cost, rolling quotas when Claude reports them, local Git.</td>
+              </tr>
+              <tr>
+                <td data-label="CLI"><strong>Antigravity CLI (<code>agy</code>)</strong></td>
+                <td data-label="Integration">Native <code>statusLine</code> command</td>
+                <td data-label="Wiring Command"><code>omniline install --cli agy</code></td>
+                <td data-label="Telemetry Surfaced" class="proto-muted">Model, active agent state, cycle mode, sandbox state, four rolling quota buckets with burn-rate pacing, local Git.</td>
+              </tr>
+              <tr>
+                <td data-label="CLI"><strong>Codex CLI</strong></td>
+                <td data-label="Integration">Experimental stdio MCP provider (verified with 0.172.0; plain-text footer)</td>
+                <td data-label="Wiring Command"><code>omniline install --cli codex</code></td>
+                <td data-label="Telemetry Surfaced" class="proto-muted">Model and reasoning effort, workspace, run state, token usage and rate limits when available. Select Omniline in <code>/statusline</code>.</td>
+              </tr>
+              <tr>
+                <td data-label="CLI"><strong>Gemini CLI</strong></td>
+                <td data-label="Integration">JSON stdin renderer (stock Gemini CLI has no native command hook)</td>
+                <td data-label="Wiring Command"><code>omniline render --cli gemini</code></td>
+                <td data-label="Telemetry Surfaced" class="proto-muted">Model, context usage, and workspace fields parsed from supplied camelCase or snake_case JSON payloads.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="rack-footer">
+      <span>MIT License &middot; <a href="https://github.com/{{REPO}}">{{REPO}}</a> &middot; <a href="https://github.com/{{REPO}}/releases/latest">v{{VERSION}} release</a> &middot; <a href="https://github.com/abuhamza/homebrew-tap">Homebrew tap</a></span>
       <div class="footer-links">
         <a href="install.sh">install.sh</a>
         <a href="install.ps1">install.ps1</a>
         <a href="gpg.key">gpg.key</a>
+        <a href="omniline.gpg">omniline.gpg</a>
         <a href="omniline.repo">omniline.repo</a>
         <a href="omniline.json">omniline.json</a>
       </div>
     </footer>
-  </main>
+  </div>
 
   <script>
     (function () {
-      var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
-      var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
-      tabs.forEach(function (tab) {
-        tab.addEventListener('click', function () {
-          tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t === tab)); });
-          panels.forEach(function (p) {
-            p.classList.toggle('active', p.id === tab.getAttribute('aria-controls'));
+      var PAGES_URL = "{{PAGES_URL}}";
+      var VERSION = "{{VERSION}}";
+
+      var WIDGET_INFO = {
+        cli: "Identifies the active AI coding CLI (agy, claude, codex, or gemini) when sharing one terminal layout.",
+        model: "Active model identifier and reasoning effort reported by the CLI payload or local session log.",
+        agent_state: "Live execution state (Thinking, Executing, Running); hides automatically when idle.",
+        quota: "Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.",
+        context_bar: "Visual context window meter with configurable warn_threshold (default 80%) and 1M-window awareness.",
+        tokens: "Session input, output, and cached token totals formatted compactly with tabular numerals.",
+        cost: "Cumulative session USD cost when reported by the host CLI.",
+        git_branch: "Current Git branch with ahead/behind tracking, cached locally by TTL to avoid blocking renders.",
+        git_diff: "Staged and unstaged line deltas (+added -removed) computed from the active workspace.",
+        repo: "Repository name and linked Git worktree identifier, truncated first on narrow panes."
+      };
+
+      var INSTALL_CHANNELS = {
+        shell: {
+          cmd: "curl -fsSL " + PAGES_URL + "/install.sh | sh",
+          note: "Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Re-run to upgrade, or pin a version with <code>sh -s -- v" + VERSION + "</code>."
+        },
+        brew: {
+          cmd: "brew install abuhamza/tap/omniline",
+          note: "Supports Apple Silicon, Intel macOS, Linux x64, and Linux ARM64 via <a href=\"https://github.com/abuhamza/homebrew-tap\">abuhamza/homebrew-tap</a>. Upgrade with <code>brew upgrade omniline</code>."
+        },
+        apt: {
+          cmd: "sudo mkdir -p /etc/apt/keyrings\ncurl -fsSL " + PAGES_URL + "/omniline.gpg | sudo tee /etc/apt/keyrings/omniline.gpg >/dev/null\necho \"deb [signed-by=/etc/apt/keyrings/omniline.gpg] " + PAGES_URL + "/apt stable main\" | sudo tee /etc/apt/sources.list.d/omniline.list >/dev/null\nsudo apt update && sudo apt install omniline",
+          note: "GPG-signed multi-arch APT repository (<code>amd64</code> and <code>arm64</code>). Public key: <a href=\"gpg.key\">gpg.key</a>. Future releases arrive via <code>sudo apt upgrade</code>."
+        },
+        dnf: {
+          cmd: "sudo curl -fsSLo /etc/yum.repos.d/omniline.repo " + PAGES_URL + "/omniline.repo\nsudo dnf install omniline",
+          note: "GPG-signed RPM packages and metadata (<code>x86_64</code> and <code>aarch64</code>). Repo file: <a href=\"omniline.repo\">omniline.repo</a>. Upgrade with <code>sudo dnf upgrade</code>."
+        },
+        ps: {
+          cmd: "powershell -ExecutionPolicy ByPass -c \"irm " + PAGES_URL + "/install.ps1 | iex\"",
+          note: "Verifies SHA-256 against <code>SHA256SUMS.txt</code>, installs <code>omniline.exe</code> into <code>%USERPROFILE%\\.local\\bin</code>, and updates your user <code>Path</code>."
+        },
+        scoop: {
+          cmd: "scoop install " + PAGES_URL + "/omniline.json",
+          note: "Installs the SHA-256 verified Windows x64 archive directly from <a href=\"omniline.json\">omniline.json</a> without adding a separate bucket."
+        }
+      };
+
+      var THEMES = {
+        catppuccin: { bg: "#1E1E2E", fg: "#CDD6F4", muted: "#9399B2", s0: "#313244", s1: "#45475A", s2: "#3B3D50", c1: "#94E2D5", c2: "#CBA6F7", c3: "#F9E2AF", c4: "#A6E3A1", c5: "#89B4FA", c6: "#F38BA8" },
+        "tokyo-night": { bg: "#1A1B26", fg: "#C0CAF5", muted: "#828BB8", s0: "#24283B", s1: "#343B58", s2: "#292E42", c1: "#7DCFFF", c2: "#BB9AF7", c3: "#E0AF68", c4: "#9ECE6A", c5: "#7AA2F7", c6: "#F7768E" },
+        nord: { bg: "#2E3440", fg: "#ECEFF4", muted: "#81A1C1", s0: "#3B4252", s1: "#434C5E", s2: "#4C566A", c1: "#88C0D0", c2: "#B48EAD", c3: "#EBCB8B", c4: "#A3BE8C", c5: "#5E81AC", c6: "#BF616A" },
+        dracula: { bg: "#282A36", fg: "#F8F8F2", muted: "#9EA8D6", s0: "#44475A", s1: "#383A59", s2: "#4D5066", c1: "#8BE9FD", c2: "#BD93F9", c3: "#F1FA8C", c4: "#50FA7B", c5: "#6495ED", c6: "#FF5555" },
+        gruvbox: { bg: "#282828", fg: "#EBDBB2", muted: "#A89984", s0: "#3C3836", s1: "#504945", s2: "#665C54", c1: "#8EC07C", c2: "#D3869B", c3: "#FABD2F", c4: "#B8BB26", c5: "#83A598", c6: "#FB4934" },
+        ansi: { bg: "#181818", fg: "#E4E4E4", muted: "#A0A0A0", s0: "#303030", s1: "#444444", s2: "#3A3A3A", c1: "#00AFAF", c2: "#D75FD7", c3: "#D7AF00", c4: "#00AF00", c5: "#5F87FF", c6: "#D75F5F" }
+      };
+
+      var FEEDS = {
+        agy: [
+          [
+            { text: "agy", role: "c1", minCols: 50 },
+            { text: "gemini-2.5-pro", role: "c2", minCols: 50 },
+            { text: "Executing", role: "c3", minCols: 50 },
+            { text: "quota 62% 1h14m", role: "c6", minCols: 56 },
+            { text: "ctx 78% [======--]", role: "c5", minCols: 50 }
+          ],
+          [
+            { text: "main", role: "c4", minCols: 50 },
+            { text: "+42 -9", role: "c3", minCols: 64 },
+            { text: "worktree/omniline", role: "fg", minCols: 80 }
+          ]
+        ],
+        claude: [
+          [
+            { text: "claude", role: "c1", minCols: 50 },
+            { text: "sonnet-4.5 (high)", role: "c2", minCols: 50 },
+            { text: "$0.42", role: "c3", minCols: 58 },
+            { text: "118k tok", role: "fg", minCols: 72 },
+            { text: "ctx 51% [====----]", role: "c5", minCols: 50 }
+          ],
+          [
+            { text: "feat/repos", role: "c4", minCols: 50 },
+            { text: "+18 -3", role: "c3", minCols: 64 },
+            { text: "quota 48% 2h05m", role: "c6", minCols: 76 }
+          ]
+        ],
+        codex: [
+          [
+            { text: "codex", role: "c1", minCols: 50 },
+            { text: "gpt-5.2 (med)", role: "c2", minCols: 50 },
+            { text: "Running", role: "c3", minCols: 56 },
+            { text: "48k tok", role: "fg", minCols: 74 },
+            { text: "ctx 41%", role: "c5", minCols: 50 },
+            { text: "main", role: "c4", minCols: 84 }
+          ]
+        ],
+        gemini: [
+          [
+            { text: "gemini", role: "c1", minCols: 50 },
+            { text: "gemini-2.5-flash", role: "c2", minCols: 50 },
+            { text: "ctx 34% [===-----]", role: "c5", minCols: 50 },
+            { text: "main", role: "c4", minCols: 66 },
+            { text: "omniline", role: "fg", minCols: 80 }
+          ]
+        ]
+      };
+
+      // Multiviewer bay selection
+      var bays = Array.prototype.slice.call(document.querySelectorAll(".monitor-bay"));
+      bays.forEach(function (bay) {
+        bay.addEventListener("click", function () {
+          bays.forEach(function (b) {
+            var on = b === bay;
+            b.classList.toggle("is-active", on);
+            b.setAttribute("aria-pressed", String(on));
+            var pill = b.querySelector(".tally-pill");
+            if (pill) pill.textContent = on ? "ON AIR" : "STANDBY";
           });
         });
       });
 
-      document.querySelectorAll('.copy-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var code = btn.parentElement.querySelector('code');
-          if (!code || !navigator.clipboard) return;
-          navigator.clipboard.writeText(code.textContent).then(function () {
-            btn.textContent = 'Copied';
-            btn.classList.add('copied');
-            setTimeout(function () {
-              btn.textContent = 'Copy';
-              btn.classList.remove('copied');
-            }, 1500);
-          });
+      // 1:1 config.toml <-> multiviewer segment traceability
+      var readoutKey = document.getElementById("readout-key");
+      var readoutDesc = document.getElementById("readout-desc");
+      var traceNodes = Array.prototype.slice.call(document.querySelectorAll("[data-seg]"));
+
+      function traceSegment(seg) {
+        if (!seg || !WIDGET_INFO[seg]) return;
+        traceNodes.forEach(function (el) {
+          el.classList.toggle("is-traced", el.getAttribute("data-seg") === seg);
+        });
+        readoutKey.textContent = seg;
+        readoutDesc.textContent = WIDGET_INFO[seg];
+      }
+
+      traceNodes.forEach(function (el) {
+        var seg = el.getAttribute("data-seg");
+        el.addEventListener("mouseenter", function () { traceSegment(seg); });
+        el.addEventListener("focus", function () { traceSegment(seg); });
+        el.addEventListener("click", function (ev) {
+          if (el.classList.contains("toml-token")) {
+            ev.stopPropagation();
+            traceSegment(seg);
+          }
         });
       });
+      traceSegment("quota");
+
+      // Install channel tabs with keyboard navigation
+      var tabs = Array.prototype.slice.call(document.querySelectorAll(".install-tab"));
+      var installCmd = document.getElementById("install-cmd");
+      var installNote = document.getElementById("install-note");
+      var copyStatus = document.getElementById("copy-status");
+
+      function selectChannel(channelKey) {
+        var spec = INSTALL_CHANNELS[channelKey];
+        if (!spec) return;
+        tabs.forEach(function (t) {
+          var active = t.getAttribute("data-channel") === channelKey;
+          t.setAttribute("aria-selected", String(active));
+          t.setAttribute("tabindex", active ? "0" : "-1");
+        });
+        installCmd.textContent = spec.cmd;
+        installNote.innerHTML = spec.note;
+      }
+
+      tabs.forEach(function (tab, idx) {
+        tab.addEventListener("click", function () {
+          selectChannel(tab.getAttribute("data-channel"));
+        });
+        tab.addEventListener("keydown", function (ev) {
+          var next = null;
+          if (ev.key === "ArrowRight") next = (idx + 1) % tabs.length;
+          else if (ev.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
+          else if (ev.key === "Home") next = 0;
+          else if (ev.key === "End") next = tabs.length - 1;
+          if (next !== null) {
+            ev.preventDefault();
+            tabs[next].focus();
+            selectChannel(tabs[next].getAttribute("data-channel"));
+          }
+        });
+      });
+      selectChannel("shell");
+
+      function copyText(text, btn, labelEl, idleText) {
+        var done = function () {
+          btn.classList.add("is-copied");
+          labelEl.textContent = "Copied";
+          copyStatus.textContent = "Copied to clipboard.";
+          setTimeout(function () {
+            btn.classList.remove("is-copied");
+            labelEl.textContent = idleText;
+          }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {
+            fallbackCopy(text, done);
+          });
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, onDone) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); onDone(); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+
+      var copyInstallBtn = document.getElementById("copy-install-btn");
+      var copyInstallLabel = document.getElementById("copy-install-label");
+      copyInstallBtn.addEventListener("click", function () {
+        copyText(installCmd.textContent, copyInstallBtn, copyInstallLabel, "Copy Command");
+      });
+
+      var copySetupBtn = document.getElementById("copy-setup-btn");
+      var copySetupLabel = document.getElementById("copy-setup-label");
+      var setupCmd = document.getElementById("setup-cmd");
+      copySetupBtn.addEventListener("click", function () {
+        copyText(setupCmd.textContent, copySetupBtn, copySetupLabel, "Copy Setup Sequence");
+      });
+
+      // Live Theme / Style / Width Workbench
+      var initialWidth = window.innerWidth <= 520 ? 54 : 104;
+      var simState = { theme: "catppuccin", style: "pills", feed: "agy", width: initialWidth };
+      var simFrame = document.getElementById("sim-frame");
+      var simSummary = document.getElementById("sim-summary");
+      var widthSlider = document.getElementById("width-slider");
+      var widthReadout = document.getElementById("width-readout");
+      widthSlider.value = String(initialWidth);
+
+      function renderWorkbench() {
+        var t = THEMES[simState.theme];
+        var lines = FEEDS[simState.feed];
+        var surfaces = [t.s0, t.s1, t.s2];
+        var hiddenCount = 0;
+
+        simFrame.style.backgroundColor = t.bg;
+        simFrame.style.color = t.fg;
+        simFrame.style.width = simState.width + "ch";
+        simFrame.className = "terminal-frame sim-style-" + simState.style;
+        simFrame.innerHTML = "";
+
+        lines.forEach(function (segs) {
+          var row = document.createElement("div");
+          row.className = "sim-line";
+          var visible = segs.filter(function (s) {
+            if (simState.width >= s.minCols) return true;
+            hiddenCount += 1;
+            return false;
+          });
+
+          visible.forEach(function (seg, i) {
+            var span = document.createElement("span");
+            span.className = "sim-seg";
+            span.textContent = seg.text;
+            span.style.color = t[seg.role] || t.fg;
+
+            if (simState.style === "pills") {
+              span.style.backgroundColor = surfaces[i % surfaces.length];
+            } else if (simState.style === "powerline") {
+              span.style.backgroundColor = surfaces[i % surfaces.length];
+            }
+            row.appendChild(span);
+
+            if (simState.style === "plain" && i < visible.length - 1) {
+              var sep = document.createElement("span");
+              sep.className = "sim-sep";
+              sep.textContent = "|";
+              sep.style.color = t.muted;
+              row.appendChild(sep);
+            } else if (simState.style === "powerline") {
+              var nextBg = i < visible.length - 1 ? surfaces[(i + 1) % surfaces.length] : t.bg;
+              var curBg = surfaces[i % surfaces.length];
+              var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+              svg.setAttribute("viewBox", "0 0 10 24");
+              svg.setAttribute("class", "sim-chev");
+              svg.setAttribute("aria-hidden", "true");
+              svg.style.backgroundColor = nextBg;
+              var poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+              poly.setAttribute("points", "0,0 10,12 0,24");
+              poly.setAttribute("fill", curBg);
+              svg.appendChild(poly);
+              row.appendChild(svg);
+            }
+          });
+          simFrame.appendChild(row);
+        });
+
+        widthReadout.textContent = simState.width + " cols";
+        var simCliCmd = document.getElementById("sim-cli-cmd");
+        if (simCliCmd) {
+          simCliCmd.textContent = "omniline preview --cli " + simState.feed + " --width " + simState.width;
+        }
+        var note = hiddenCount === 0
+          ? "all segments visible at " + simState.width + " cols."
+          : hiddenCount + " lower-priority segment" + (hiddenCount === 1 ? "" : "s") + " truncated cleanly at " + simState.width + " cols.";
+        simSummary.textContent = "Interactive simulation using built-in sample payloads: " + note;
+      }
+
+      document.querySelectorAll("[data-theme]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          simState.theme = btn.getAttribute("data-theme");
+          document.querySelectorAll("[data-theme]").forEach(function (b) {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          renderWorkbench();
+        });
+      });
+
+      document.querySelectorAll("[data-style]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          simState.style = btn.getAttribute("data-style");
+          document.querySelectorAll("[data-style]").forEach(function (b) {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          renderWorkbench();
+        });
+      });
+
+      document.querySelectorAll("[data-feed]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          simState.feed = btn.getAttribute("data-feed");
+          document.querySelectorAll("[data-feed]").forEach(function (b) {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          renderWorkbench();
+        });
+      });
+
+      widthSlider.addEventListener("input", function () {
+        simState.width = parseInt(widthSlider.value, 10);
+        renderWorkbench();
+      });
+
+      renderWorkbench();
     })();
   </script>
 </body>
