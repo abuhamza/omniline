@@ -84,13 +84,23 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
     stderr: &mut E,
     env: &dyn RuntimeEnv,
 ) -> i32 {
-    let bin_path = match opts.binary.clone().or_else(|| env.binary_path()) {
+    let mut bin_path = match opts.binary.clone().or_else(|| env.binary_path()) {
         Some(p) => p,
         None => {
             let _ = writeln!(stderr, "omniline: unable to determine omniline binary path");
             return 1;
         }
     };
+    if bin_path.is_relative() && (bin_path.components().count() > 1 || bin_path.is_file()) {
+        let Some(cwd) = env.current_dir() else {
+            let _ = writeln!(
+                stderr,
+                "omniline: unable to resolve the relative binary path"
+            );
+            return 1;
+        };
+        bin_path = cwd.join(bin_path);
+    }
     let bin_str = bin_path.to_string_lossy().into_owned();
 
     let interactive = !opts.all && opts.clis.is_empty();
@@ -479,6 +489,16 @@ fn patch_codex_toml(existing: Option<&str>, bin_str: &str) -> Result<String, Str
     args.push("mcp");
     args.push("codex");
     omniline_tbl["args"] = Item::Value(TomlValue::Array(args));
+    if !omniline_tbl.contains_key("env_vars") {
+        omniline_tbl["env_vars"] = value(Array::new());
+    }
+    if let Some(vars) = omniline_tbl["env_vars"].as_array_mut() {
+        for name in ["XDG_CONFIG_HOME", "XDG_CACHE_HOME", "CODEX_HOME"] {
+            if !vars.iter().any(|entry| entry.as_str() == Some(name)) {
+                vars.push(name);
+            }
+        }
+    }
 
     Ok(doc.to_string())
 }

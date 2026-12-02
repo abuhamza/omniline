@@ -1,0 +1,15 @@
+# Releasing Omniline
+
+CI runs formatting, Clippy, and tests on pull requests and branch pushes, with Linux, macOS, and Windows coverage. The Release workflow runs Release Please after a successful push CI run on `main`.
+
+## Rehearse packaging
+
+Dispatch **Release** from the branch or commit you want to test, with `draft_tag` empty. The workflow builds five target binaries on matching runner architectures. It extracts the tar and ZIP archives and invokes the packaged binaries. For Linux, it also builds a `.deb` and an `.rpm`, runs the extracted `.deb` binary, and checks the RPM file list. The packages are available as workflow artifacts.
+
+## Publish a version
+
+Release Please needs permission to open a release PR. Configure the repository-scoped `RELEASE_PLEASE_TOKEN` with contents, issues, and pull request write access, or enable Actions-created pull requests for the built-in workflow token. If CI on a bot-created release PR requires approval, approve the run before merging. See [Release Please credentials](https://github.com/googleapis/release-please-action#github-credentials).
+
+Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
+
+GitHub Releases provides the binary packages. The optional `HOMEBREW_TAP_TOKEN` updates `abuhamza/homebrew-tap` when that tap exists. The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.

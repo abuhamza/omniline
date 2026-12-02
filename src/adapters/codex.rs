@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::adapters::{
     get_bool_any, get_f64_any, get_obj_any, get_str_any, get_u64_any, parse_timestamp_val,
@@ -23,6 +23,81 @@ struct LocalCodexSession {
     session_start_unix: Option<i64>,
     context: Option<ContextWindow>,
     quotas: Vec<QuotaBucket>,
+}
+
+pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) -> SessionSnapshot {
+    let thread = state.get("thread").unwrap_or(&Value::Null);
+    let model = &thread["model"];
+    let usage = &thread["usage"];
+    let context = &usage["context"];
+    let totals = &usage["total"];
+    let rate_limit = state
+        .get("account")
+        .and_then(|account| account["rate_limits"].as_array())
+        .and_then(|limits| {
+            limits
+                .iter()
+                .find(|limit| limit["limit_id"] == "codex")
+                .or_else(|| limits.first())
+        });
+    let args = json!({
+        "thread_id": thread["id"],
+        "model": {
+            "id": model["id"],
+            "display_name": model["display_name"],
+            "reasoning_effort": model["reasoning_level"]
+        },
+        "cwd": thread["workspace"]["cwd"],
+        "agent_state": thread["agent"]["state"],
+        "approval_mode": thread["approval"]["policy"],
+        "sandbox_enabled": thread["permissions"]["type"].as_str().map(|kind| kind != "disabled"),
+        "cost_usd": usage["cost"]["total_cost_usd"],
+        "version": state.get("app").and_then(|app| app.get("cli_version")),
+        "rate_limits": rate_limit.map(|limit| json!({
+            "primary": limit["primary_limit"],
+            "secondary": limit["secondary_limit"]
+        }))
+    });
+    let mut snapshot = parse(args.as_object().expect("object literal"), Some(env));
+    if context["context_window_size"].is_number()
+        || context["used_percentage"].is_number()
+        || context["used_tokens"].is_number()
+        || totals.is_object()
+    {
+        let previous = snapshot.context.take();
+        let size = context["context_window_size"]
+            .as_u64()
+            .or_else(|| previous.as_ref().map(|ctx| ctx.size))
+            .unwrap_or_default();
+        let active = context["used_tokens"]
+            .as_u64()
+            .or_else(|| previous.as_ref().and_then(|ctx| ctx.active_tokens_override));
+        snapshot.context = Some(ContextWindow {
+            size,
+            used_percentage: context["used_percentage"]
+                .as_f64()
+                .map(|pct| pct.clamp(0.0, 100.0)),
+            total_input_tokens: totals["total_input_tokens"]
+                .as_u64()
+                .or_else(|| previous.as_ref().map(|ctx| ctx.total_input_tokens))
+                .unwrap_or_default(),
+            total_output_tokens: totals["output_tokens"]
+                .as_u64()
+                .or_else(|| previous.as_ref().map(|ctx| ctx.total_output_tokens))
+                .unwrap_or_default(),
+            current_input_tokens: active.unwrap_or_default(),
+            cache_read_tokens: totals["cache_read_input_tokens"]
+                .as_u64()
+                .or_else(|| previous.as_ref().map(|ctx| ctx.cache_read_tokens))
+                .unwrap_or_default(),
+            cache_creation_tokens: totals["cache_write_input_tokens"]
+                .as_u64()
+                .unwrap_or_default(),
+            active_tokens_override: Some(active.unwrap_or_default()),
+            exceeds_200k_tokens: false,
+        });
+    }
+    snapshot
 }
 
 pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionSnapshot {
@@ -113,7 +188,7 @@ pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionS
         workspace,
         context,
         quotas,
-        cost_usd: None,
+        cost_usd: get_f64_any(obj, &["cost_usd"]),
         session_duration_ms,
         session_start_unix,
         agent_state: get_str_any(obj, &["agent_state", "status"]),

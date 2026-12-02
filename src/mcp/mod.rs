@@ -7,14 +7,16 @@ use crate::adapters::codex;
 use crate::config::{Config, load_config};
 use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
-use crate::model::CliKind;
+use crate::model::{CliKind, SessionSnapshot};
 use crate::render::render_snapshot;
+use crate::theme::ColorDepth;
 use crate::time_util::system_time_to_unix;
 
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
 const STATUSLINE_RESOURCE_URI: &str = "ui://omniline/statusline";
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
 const MAX_HEADER_LINE_BYTES: usize = 16 * 1024;
+const MAX_STATUSLINE_TEXT_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Framing {
@@ -293,6 +295,7 @@ fn handle_message<E: Write>(
                 "tools": [
                     {
                         "name": "render_statusline",
+                        "title": "Omniline",
                         "description": "Render the unified omniline statusline for Codex CLI",
                         "inputSchema": {
                             "type": "object",
@@ -310,8 +313,10 @@ fn handle_message<E: Write>(
                         },
                         "_meta": {
                             "openai/ui": {
-                                "resourceUri": STATUSLINE_RESOURCE_URI,
-                                "entrypoints": ["statusline"]
+                                "entrypoints": [{
+                                    "type": "statusline",
+                                    "resourceUri": STATUSLINE_RESOURCE_URI
+                                }]
                             }
                         }
                     }
@@ -331,6 +336,7 @@ fn handle_message<E: Write>(
                 ]
             }),
         ),
+        "resources/templates/list" => jsonrpc_result(req_id, json!({"resourceTemplates": []})),
         "resources/read" => handle_resource_read(req_id, params, config_path, stderr, env),
         "tools/call" => handle_tool_call(req_id, params, config_path, stderr, env),
         _ => jsonrpc_error(req_id, -32601, &format!("method not found: {method}")),
@@ -339,11 +345,12 @@ fn handle_message<E: Write>(
     Some(resp)
 }
 
-fn render_codex_arguments<E: Write>(
-    arguments: &Map<String, Value>,
+fn render_codex_snapshot<E: Write>(
+    snapshot: &SessionSnapshot,
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
+    plain_text: bool,
 ) -> String {
     let base_config = match load_config(config_path, env) {
         Ok(cfg) => cfg,
@@ -352,7 +359,7 @@ fn render_codex_arguments<E: Write>(
             Config::default()
         }
     };
-    let effective_config = match base_config.resolve_for_cli(Some(CliKind::Codex)) {
+    let mut effective_config = match base_config.resolve_for_cli(Some(CliKind::Codex)) {
         Ok(cfg) => cfg,
         Err(msg) => {
             let _ = writeln!(stderr, "omniline: {msg}");
@@ -360,10 +367,12 @@ fn render_codex_arguments<E: Write>(
         }
     };
 
+    if plain_text {
+        effective_config.color_depth = ColorDepth::None;
+    }
     let now_unix = system_time_to_unix(env.now());
-    let snapshot = codex::parse(arguments, Some(env));
-    let workspace = enrich_workspace(&snapshot, &effective_config, env, now_unix);
-    render_snapshot(&snapshot, &workspace, &effective_config, env, now_unix)
+    let workspace = enrich_workspace(snapshot, &effective_config, env, now_unix);
+    render_snapshot(snapshot, &workspace, &effective_config, env, now_unix)
 }
 
 fn handle_resource_read<E: Write>(
@@ -384,28 +393,29 @@ fn handle_resource_read<E: Write>(
     }
 
     let empty = Map::new();
-    let snapshot_args = params
-        .get("_meta")
+    let metadata = params.get("_meta").and_then(Value::as_object);
+    let snapshot = match metadata
+        .and_then(|m| m.get("com.openai/codex-statusline-state"))
         .and_then(Value::as_object)
-        .and_then(|m| {
-            m.get("openai/thread")
-                .or_else(|| m.get("thread"))
-                .or_else(|| m.get("snapshot"))
+    {
+        Some(state) => codex::parse_statusline_state(state, env),
+        None => {
+            let args = metadata
+                .and_then(|m| {
+                    m.get("openai/thread")
+                        .or_else(|| m.get("thread"))
+                        .or_else(|| m.get("snapshot"))
+                })
+                .or_else(|| params.get("arguments"))
                 .and_then(Value::as_object)
-        })
-        .or_else(|| params.get("arguments").and_then(Value::as_object))
-        .unwrap_or(&empty);
+                .unwrap_or(&empty);
+            codex::parse(args, Some(env))
+        }
+    };
 
-    let rendered = render_codex_arguments(snapshot_args, config_path, stderr, env);
-    let ui_lines: Vec<Value> = rendered
-        .lines()
-        .map(|line| json!({ "type": "text", "text": line }))
-        .collect();
-    let ui_tree = json!({
-        "type": "column",
-        "children": ui_lines,
-        "text": rendered
-    });
+    let rendered = render_codex_snapshot(&snapshot, config_path, stderr, env, true);
+    let mut footer = rendered.lines().collect::<Vec<_>>().join(" · ");
+    footer.truncate(footer.floor_char_boundary(MAX_STATUSLINE_TEXT_BYTES));
 
     jsonrpc_result(
         req_id,
@@ -414,7 +424,7 @@ fn handle_resource_read<E: Write>(
                 {
                     "uri": STATUSLINE_RESOURCE_URI,
                     "mimeType": "application/json",
-                    "text": ui_tree.to_string()
+                    "text": Value::String(footer).to_string()
                 }
             ]
         }),
@@ -444,7 +454,8 @@ fn handle_tool_call<E: Write>(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
 
-    let rendered = render_codex_arguments(arguments, config_path, stderr, env);
+    let snapshot = codex::parse(arguments, Some(env));
+    let rendered = render_codex_snapshot(&snapshot, config_path, stderr, env, false);
     let lines: Vec<&str> = rendered.lines().collect();
 
     jsonrpc_result(

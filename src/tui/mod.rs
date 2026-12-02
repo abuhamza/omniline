@@ -234,11 +234,12 @@ impl EditorApp {
                 self.preset_idx = (self.preset_idx + 1) % BUILTIN_PRESETS.len();
                 let preset = BUILTIN_PRESETS[self.preset_idx];
                 if let Ok(mut new_cfg) = toml::from_str::<Config>(preset.toml) {
+                    new_cfg.color_depth = self.config.color_depth;
+                    new_cfg.widgets = self.config.widgets.clone();
                     new_cfg.custom = self.config.custom.clone();
                     new_cfg.overrides = self.config.overrides.clone();
                     self.config = new_cfg;
                     self.preset_applied = true;
-                    self.toggled_widgets.clear();
                     self.selected_line = 0;
                     self.selected_widget = 0;
                     self.normalize_selection();
@@ -489,11 +490,15 @@ impl EditorApp {
         for name in &self.toggled_widgets {
             let disabled = Self::is_widget_disabled_in(&self.config, name);
             if let Some(custom_key) = name.strip_prefix("custom.") {
-                if let Some(custom_tbl) =
-                    self.raw_doc.get_mut("custom").and_then(Item::as_table_mut)
-                    && let Some(entry) = custom_tbl.get_mut(custom_key).and_then(Item::as_table_mut)
+                if let Some(custom_tbl) = self
+                    .raw_doc
+                    .get_mut("custom")
+                    .and_then(Item::as_table_like_mut)
+                    && let Some(entry) = custom_tbl
+                        .get_mut(custom_key)
+                        .and_then(Item::as_table_like_mut)
                 {
-                    entry["disabled"] = value(disabled);
+                    entry.insert("disabled", value(disabled));
                 }
             } else {
                 ensure_subtable(&mut self.raw_doc, "widgets");
@@ -636,9 +641,7 @@ impl EditorApp {
 
     fn draw_inspector(&self, frame: &mut Frame, area: Rect) {
         let nf = if self.config.nerd_fonts { "on" } else { "off" };
-        let preset_name = BUILTIN_PRESETS
-            .get(self.preset_idx)
-            .map_or("default", |p| p.name);
+        let next_preset = BUILTIN_PRESETS[(self.preset_idx + 1) % BUILTIN_PRESETS.len()].name;
         let selected_name = self.selected_widget_name().unwrap_or("(none)");
         let selected_enabled = self
             .selected_widget_name()
@@ -650,7 +653,7 @@ impl EditorApp {
                 self.config.theme.as_str(),
                 self.config.style.as_str()
             )),
-            Line::from(format!("NF: {nf} (n) | Preset: {preset_name} (p)")),
+            Line::from(format!("NF: {nf} (n) | Next layout: {next_preset} (p)")),
             Line::from(format!(
                 "CLI: {} (c) | Width: {} (-/+)",
                 self.preview_cli, self.preview_width

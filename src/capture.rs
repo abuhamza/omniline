@@ -7,7 +7,7 @@ use crate::env::RuntimeEnv;
 use crate::model::CliKind;
 use crate::time_util::system_time_to_unix;
 
-const SENSITIVE_KEYS: [&str; 12] = [
+const SENSITIVE_KEYS: &[&str] = &[
     "email",
     "user",
     "username",
@@ -20,6 +20,12 @@ const SENSITIVE_KEYS: [&str; 12] = [
     "apikey",
     "authorization",
     "cookie",
+    "conversation_id",
+    "conversationId",
+    "session_id",
+    "sessionId",
+    "thread_id",
+    "threadId",
 ];
 
 const STRUCTURED_TELEMETRY_ROOTS: [&str; 10] = [
@@ -142,7 +148,7 @@ fn collect_path_candidates(
 ) {
     let mut push_path = |raw: &str| {
         let trimmed = raw.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || Path::new(trimmed).parent().is_none() {
             return;
         }
         if !project_paths.contains(&trimmed.to_string()) {

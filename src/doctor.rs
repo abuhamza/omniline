@@ -169,6 +169,21 @@ fn inspect_cli_wiring(cli: CliKind, path: &Path, env: &dyn RuntimeEnv) -> Wiring
                 "configured Codex MCP launcher '{cmd}' does not exist or is not on PATH"
             ));
         }
+        if omniline_entry.get("enabled").and_then(|v| v.as_bool()) == Some(false) {
+            return WiringState::Issue("mcp_servers.omniline is disabled".to_string());
+        }
+        let expected_args = omniline_entry
+            .get("args")
+            .and_then(|v| v.as_array())
+            .is_some_and(|args| {
+                args.get(0).and_then(|v| v.as_str()) == Some("mcp")
+                    && args.get(1).and_then(|v| v.as_str()) == Some("codex")
+            });
+        if !expected_args {
+            return WiringState::Issue(
+                "mcp_servers.omniline must launch with 'mcp codex' arguments".to_string(),
+            );
+        }
         let feature_on = doc
             .get("features")
             .and_then(|f| f.get("tui_extensions_statusline"))

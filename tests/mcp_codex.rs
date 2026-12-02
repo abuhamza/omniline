@@ -244,7 +244,25 @@ lines = [
             "params": {
                 "uri": "ui://omniline/statusline",
                 "_meta": {
-                    "openai/thread": { "session_id": "sess-turn-99" }
+                    "com.openai/codex-statusline-state": {
+                        "account": { "rate_limits": [] },
+                        "app": { "cli_version": "0.172.0", "display_mode": "standard" },
+                        "config": { "statusline_items": [] },
+                        "thread": {
+                            "id": "sess-turn-99",
+                            "name": null,
+                            "agent": { "state": "ready" },
+                            "model": { "provider": "openai" },
+                            "workspace": { "cwd": "/tmp/p" },
+                            "usage": {
+                                "context": {
+                                    "context_window_size": 256000,
+                                    "used_tokens": 64000,
+                                    "used_percentage": 25
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }),
@@ -264,7 +282,7 @@ lines = [
 
     assert_eq!(
         responses[0]["result"]["tools"][0]["_meta"]["openai/ui"]["entrypoints"][0],
-        "statusline"
+        json!({ "type": "statusline", "resourceUri": "ui://omniline/statusline" })
     );
     assert_eq!(
         responses[1]["result"]["resources"][0]["uri"],
@@ -277,7 +295,8 @@ lines = [
             .expect("resource text"),
     )
     .expect("ui json");
-    let plain = strip_ansi(ui_json["text"].as_str().unwrap());
+    let plain = ui_json.as_str().expect("plain Codex UI text leaf");
+    assert!(!plain.contains(['\x1b', '\n']));
     assert!(
         plain.contains("gpt-5.3-codex") && !plain.contains("openai"),
         "expected turn_context model, not model_provider: {plain}"

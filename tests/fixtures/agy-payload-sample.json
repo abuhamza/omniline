@@ -1,5 +1,5 @@
 {
-    "cwd": "/home/example",
+    "cwd": "/home/example/project",
     "session_id": "",
     "conversation_id": "",
     "transcript_path": "/home/example/transcript.jsonl",
@@ -9,8 +9,8 @@
         "effort": "high"
     },
     "workspace": {
-        "current_dir": "/home/example",
-        "project_dir": "/home/example"
+        "current_dir": "/home/example/project",
+        "project_dir": "/home/example/project"
     },
     "version": "1.5.20",
     "context_window": {
