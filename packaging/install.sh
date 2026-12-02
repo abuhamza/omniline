@@ -13,7 +13,7 @@ fetch() {
     curl --proto '=https' --proto-redir '=https' -fsSL "$@"
 }
 
-[ "$#" -le 1 ] || fail "usage: sh $0 [vX.Y.Z]"
+[ "$#" -le 1 ] || fail "usage: install.sh [vX.Y.Z]"
 
 os=$(uname -s)
 arch=$(uname -m)
@@ -27,6 +27,8 @@ esac
 
 if [ "$#" -eq 1 ]; then
     tag=v${1#v}
+elif [ -n "${OMNILINE_VERSION:-}" ]; then
+    tag=v${OMNILINE_VERSION#v}
 else
     latest=$(fetch -o /dev/null -w '%{url_effective}' "$repo_url/releases/latest")
     tag=${latest#"$repo_url/releases/tag/"}
@@ -57,7 +59,7 @@ fi
 
 tar -xzf "$tmp_dir/$archive" -C "$tmp_dir" omniline
 version=$("$tmp_dir/omniline" --version) ||
-    fail "the downloaded binary could not run on this system (Linux ARM64 requires glibc)"
+    fail "the downloaded binary could not run on this system (Linux ARM64 requires glibc 2.39 or later)"
 [ "$version" = "omniline ${tag#v}" ] || fail "downloaded binary reported an unexpected version"
 
 mkdir -p -- "$install_dir"

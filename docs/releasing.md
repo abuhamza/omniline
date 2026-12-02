@@ -8,11 +8,19 @@ Dispatch **Release** on the branch or tag you want to test, with `draft_tag` emp
 
 ## Publish a version
 
-Release Please needs permission to open a release PR. Configure the repository-scoped `RELEASE_PLEASE_TOKEN` with contents, issues, and pull request write access, or enable Actions-created pull requests for the built-in workflow token. If CI on a bot-created release PR requires approval, approve the run before merging. See [Release Please credentials](https://github.com/googleapis/release-please-action#github-credentials).
+Release Please needs permission to open a release PR. For automatic PR CI, set `RELEASE_PLEASE_TOKEN` to a fine-grained personal access token scoped to this repository with contents, issues, and pull requests write access. If Release Please uses the built-in `GITHUB_TOKEN`, enable Actions-created pull requests and select **Approve workflows to run** in the release PR’s merge box when prompted. A bot update can require approval again. See [Release Please credentials](https://github.com/googleapis/release-please-action#github-credentials) and [GitHub Actions trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
 
 Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
 
-GitHub Releases provides the binary packages. The optional `HOMEBREW_TAP_TOKEN` updates `abuhamza/homebrew-tap` when that tap exists. The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
+GitHub Releases provides the binary packages. Pages, Homebrew, and crates.io run independently after the GitHub release is public.
+
+- `HOMEBREW_TAP_DEPLOY_KEY` (write-enabled SSH deploy key on `abuhamza/homebrew-tap`, with `HOMEBREW_TAP_TOKEN` supported as a fallback) pushes the rendered `Formula/omniline.rb` to `abuhamza/homebrew-tap`.
+- The `Pages` workflow (`.github/workflows/pages.yml`) also runs on pushes to `main` touching the site’s inputs. It uses `PACKAGE_SIGNING_KEY` (matching `packaging/gpg.pub.asc`) to build, verify, and deploy the signed APT and RPM repositories, Scoop manifest (`omniline.json`), one-line installers (`install.sh` and `install.ps1`), and install page to `https://abuhamza.github.io/omniline/`.
+- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
+
+If distribution fails after publication, select **Re-run failed jobs** on the original Release run. To rebuild Pages from the latest public release at any time, dispatch **Pages** from `main`.
+
+The Linux ARM64 build targets glibc 2.39 or later. New Debian and RPM packages declare that dependency. The existing `v0.1.0` ARM64 packages have the same runtime requirement.
 
 ## Protect main when the repository goes public
 

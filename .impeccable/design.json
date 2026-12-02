@@ -1,0 +1,403 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T19:00:00Z",
+  "title": "Design System: Omniline",
+  "extensions": {
+    "colorMeta": {
+      "amber": {
+        "role": "primary",
+        "displayName": "Signal Amber",
+        "canonical": "oklch(76.9% 0.188 70.1)",
+        "tonalRamp": [
+          "oklch(18% 0.035 70.1)",
+          "oklch(30% 0.075 70.1)",
+          "oklch(44% 0.125 70.1)",
+          "oklch(58% 0.165 70.1)",
+          "oklch(70% 0.185 70.1)",
+          "oklch(76.9% 0.188 70.1)",
+          "oklch(87% 0.135 70.1)",
+          "oklch(95% 0.055 70.1)"
+        ]
+      },
+      "amber-hover": {
+        "role": "primary",
+        "displayName": "Lifted Amber",
+        "canonical": "oklch(82.8% 0.189 84.4)",
+        "tonalRamp": [
+          "oklch(18% 0.035 84.4)",
+          "oklch(31% 0.075 84.4)",
+          "oklch(45% 0.125 84.4)",
+          "oklch(60% 0.165 84.4)",
+          "oklch(73% 0.185 84.4)",
+          "oklch(82.8% 0.189 84.4)",
+          "oklch(90% 0.130 84.4)",
+          "oklch(96% 0.050 84.4)"
+        ]
+      },
+      "tally-ok": {
+        "role": "secondary",
+        "displayName": "On-Air Tally Emerald",
+        "canonical": "oklch(69.6% 0.170 162.5)",
+        "tonalRamp": [
+          "oklch(18% 0.035 162.5)",
+          "oklch(30% 0.075 162.5)",
+          "oklch(43% 0.115 162.5)",
+          "oklch(56% 0.150 162.5)",
+          "oklch(69.6% 0.170 162.5)",
+          "oklch(79% 0.145 162.5)",
+          "oklch(88% 0.095 162.5)",
+          "oklch(95% 0.040 162.5)"
+        ]
+      },
+      "tally-ok-ink": {
+        "role": "secondary",
+        "displayName": "Deep Tally Ink",
+        "canonical": "oklch(19.2% 0.036 161.4)",
+        "tonalRamp": [
+          "oklch(14% 0.025 161.4)",
+          "oklch(19.2% 0.036 161.4)",
+          "oklch(32% 0.055 161.4)",
+          "oklch(46% 0.070 161.4)",
+          "oklch(60% 0.075 161.4)",
+          "oklch(74% 0.065 161.4)",
+          "oklch(86% 0.045 161.4)",
+          "oklch(95% 0.020 161.4)"
+        ]
+      },
+      "chassis": {
+        "role": "neutral",
+        "displayName": "Rack Chassis Ground",
+        "canonical": "oklch(19.0% 0.008 255.6)",
+        "tonalRamp": [
+          "oklch(15% 0.006 255.6)",
+          "oklch(19.0% 0.008 255.6)",
+          "oklch(28% 0.010 255.6)",
+          "oklch(40% 0.012 255.6)",
+          "oklch(54% 0.012 255.6)",
+          "oklch(69% 0.010 255.6)",
+          "oklch(83% 0.008 255.6)",
+          "oklch(95% 0.004 255.6)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Recessed Display Well",
+        "canonical": "oklch(16.8% 0.010 252.9)",
+        "tonalRamp": [
+          "oklch(13% 0.007 252.9)",
+          "oklch(16.8% 0.010 252.9)",
+          "oklch(26% 0.012 252.9)",
+          "oklch(38% 0.014 252.9)",
+          "oklch(52% 0.014 252.9)",
+          "oklch(67% 0.012 252.9)",
+          "oklch(82% 0.009 252.9)",
+          "oklch(94% 0.005 252.9)"
+        ]
+      },
+      "bay-standby": {
+        "role": "neutral",
+        "displayName": "Standby Monitor Bay",
+        "canonical": "oklch(21.6% 0.011 254.0)",
+        "tonalRamp": [
+          "oklch(15% 0.007 254.0)",
+          "oklch(21.6% 0.011 254.0)",
+          "oklch(31% 0.013 254.0)",
+          "oklch(43% 0.015 254.0)",
+          "oklch(57% 0.014 254.0)",
+          "oklch(71% 0.012 254.0)",
+          "oklch(84% 0.008 254.0)",
+          "oklch(95% 0.004 254.0)"
+        ]
+      },
+      "bay": {
+        "role": "neutral",
+        "displayName": "Rack Bay Surface",
+        "canonical": "oklch(23.8% 0.012 253.8)",
+        "tonalRamp": [
+          "oklch(15% 0.008 253.8)",
+          "oklch(23.8% 0.012 253.8)",
+          "oklch(33% 0.014 253.8)",
+          "oklch(45% 0.016 253.8)",
+          "oklch(59% 0.015 253.8)",
+          "oklch(72% 0.012 253.8)",
+          "oklch(85% 0.008 253.8)",
+          "oklch(95% 0.004 253.8)"
+        ]
+      },
+      "bay-active": {
+        "role": "neutral",
+        "displayName": "Active Bay Lift",
+        "canonical": "oklch(26.0% 0.015 254.2)",
+        "tonalRamp": [
+          "oklch(16% 0.009 254.2)",
+          "oklch(26.0% 0.015 254.2)",
+          "oklch(35% 0.017 254.2)",
+          "oklch(47% 0.018 254.2)",
+          "oklch(60% 0.016 254.2)",
+          "oklch(73% 0.013 254.2)",
+          "oklch(85% 0.009 254.2)",
+          "oklch(95% 0.004 254.2)"
+        ]
+      },
+      "bezel": {
+        "role": "neutral",
+        "displayName": "Machined Bezel",
+        "canonical": "oklch(32.0% 0.017 254.6)",
+        "tonalRamp": [
+          "oklch(17% 0.010 254.6)",
+          "oklch(25% 0.014 254.6)",
+          "oklch(32.0% 0.017 254.6)",
+          "oklch(44% 0.019 254.6)",
+          "oklch(58% 0.018 254.6)",
+          "oklch(72% 0.015 254.6)",
+          "oklch(85% 0.010 254.6)",
+          "oklch(95% 0.005 254.6)"
+        ]
+      },
+      "bezel-strong": {
+        "role": "neutral",
+        "displayName": "Strong Bezel",
+        "canonical": "oklch(38.6% 0.022 254.8)",
+        "tonalRamp": [
+          "oklch(17% 0.011 254.8)",
+          "oklch(27% 0.017 254.8)",
+          "oklch(38.6% 0.022 254.8)",
+          "oklch(50% 0.024 254.8)",
+          "oklch(63% 0.021 254.8)",
+          "oklch(75% 0.016 254.8)",
+          "oklch(86% 0.010 254.8)",
+          "oklch(95% 0.005 254.8)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Cool Slate Ink",
+        "canonical": "oklch(72.3% 0.029 254.1)",
+        "tonalRamp": [
+          "oklch(18% 0.012 254.1)",
+          "oklch(29% 0.018 254.1)",
+          "oklch(42% 0.024 254.1)",
+          "oklch(56% 0.028 254.1)",
+          "oklch(72.3% 0.029 254.1)",
+          "oklch(81% 0.022 254.1)",
+          "oklch(89% 0.014 254.1)",
+          "oklch(96% 0.006 254.1)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Primary Rack Ink",
+        "canonical": "oklch(93.5% 0.009 254.0)",
+        "tonalRamp": [
+          "oklch(18% 0.006 254.0)",
+          "oklch(30% 0.009 254.0)",
+          "oklch(44% 0.011 254.0)",
+          "oklch(58% 0.012 254.0)",
+          "oklch(72% 0.012 254.0)",
+          "oklch(84% 0.010 254.0)",
+          "oklch(93.5% 0.009 254.0)",
+          "oklch(97% 0.004 254.0)"
+        ]
+      },
+      "ink-bright": {
+        "role": "neutral",
+        "displayName": "Peak White Ink",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(40% 0 0)",
+          "oklch(54% 0 0)",
+          "oklch(68% 0 0)",
+          "oklch(81% 0 0)",
+          "oklch(92% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Primary hero h1 only, set in Peak White with tight industrial tracking and balanced wrapping."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Major section h2 headings paired with right-aligned or wrapped technical subtitles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel-level h3 headings; extends to 1.75rem uppercase with 0.04em tracking for the rack brand wordmark."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "General technical prose and descriptions, capped at 56ch–62ch in lead and subtitle blocks."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Semibold UI controls: navigation links, primary/secondary buttons, install tabs, workbench chips, and table headers."
+      },
+      "mono": {
+        "displayName": "Mono Telemetry",
+        "purpose": "Tabular monospace exclusively for UMD statusline screens, config.toml blocks, CLI commands, tally pills, version chips, and column readouts."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-tally",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Single crisp hardware deceleration curve used across all hover, selection, and width transitions."
+      },
+      {
+        "name": "duration-fast",
+        "value": "160ms",
+        "purpose": "Immediate response for config.toml tokens, workbench control chips, and secondary buttons."
+      },
+      {
+        "name": "duration-base",
+        "value": "180ms",
+        "purpose": "Standard transition for links, traced statusline segments, install channel tabs, and primary amber buttons."
+      },
+      {
+        "name": "duration-width",
+        "value": "220ms",
+        "purpose": "Smooth horizontal width calibration on the workbench terminal simulation frame."
+      },
+      {
+        "name": "duration-panel",
+        "value": "240ms",
+        "purpose": "Monitor bay standby-to-active border and surface lift transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "1120px"
+      },
+      {
+        "name": "mobile",
+        "value": "720px"
+      },
+      {
+        "name": "compact-sim",
+        "value": "520px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast Signal Amber copy action that flips to On-Air Tally Emerald upon clipboard confirmation.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"5\" width=\"8.5\" height=\"8.5\" rx=\"1.5\"/><path d=\"M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5\"/></svg><span>Copy Command</span></button>",
+      "css": ".ds-btn-primary { appearance: none; border: 1px solid var(--color-amber, #F59E0B); background: var(--color-amber, #F59E0B); color: var(--color-chassis, #121417); font-family: var(--font-body, \"Hanken Grotesk\", sans-serif); font-size: 0.95rem; font-weight: 600; padding: 0 22px; min-height: 46px; border-radius: var(--radius-sm, 4px); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background-color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), border-color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-btn-primary:hover { background: var(--color-amber-hover, #FBBF24); border-color: var(--color-amber-hover, #FBBF24); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; } .ds-btn-primary.is-copied { background: var(--color-tally-ok, #10B981); border-color: var(--color-tally-ok, #10B981); color: #071A12; } .ds-icon { width: 16px; height: 16px; flex: none; display: inline-block; }"
+    },
+    {
+      "name": "Secondary Setup Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Recessed well button with strong machined bezel used for secondary clipboard actions such as copying the setup sequence.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"5\" width=\"8.5\" height=\"8.5\" rx=\"1.5\"/><path d=\"M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5\"/></svg><span>Copy Setup Sequence</span></button>",
+      "css": ".ds-btn-secondary { appearance: none; background: var(--color-well, #0D1014); color: var(--color-ink, #E6EAF0); border: 1px solid var(--color-bezel-strong, #3B4451); border-radius: var(--radius-sm, 4px); font-family: var(--font-body, \"Hanken Grotesk\", sans-serif); font-size: 0.88rem; font-weight: 600; padding: 9px 14px; min-height: 40px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: border-color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-btn-secondary:hover { border-color: var(--color-amber, #F59E0B); color: var(--color-amber, #F59E0B); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; } .ds-btn-secondary.is-copied { border-color: var(--color-tally-ok, #10B981); color: var(--color-tally-ok, #10B981); } .ds-icon { width: 16px; height: 16px; flex: none; display: inline-block; }"
+    },
+    {
+      "name": "Install Channel Tab",
+      "kind": "chip",
+      "refersTo": "install-tab",
+      "description": "Roving-tabindex channel selector inside the install bay; lifts to Active Bay with Signal Amber bezel when selected.",
+      "html": "<div class=\"ds-install-tabs\" role=\"tablist\" aria-label=\"Install channel\"><button class=\"ds-install-tab\" type=\"button\" role=\"tab\" aria-selected=\"true\">Shell (macOS / Linux)</button><button class=\"ds-install-tab\" type=\"button\" role=\"tab\" aria-selected=\"false\">Homebrew</button></div>",
+      "css": ".ds-install-tabs { display: flex; flex-wrap: wrap; gap: 6px; } .ds-install-tab { appearance: none; background: var(--color-well, #0D1014); color: var(--color-ink-muted, #9AA8BA); border: 1px solid var(--color-bezel, #2C333C); border-radius: var(--radius-sm, 4px); font-family: var(--font-body, \"Hanken Grotesk\", sans-serif); font-size: 0.88rem; font-weight: 600; padding: 7px 13px; min-height: 36px; cursor: pointer; transition: border-color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), background-color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-install-tab:hover { color: #FFFFFF; border-color: var(--color-bezel-strong, #3B4451); } .ds-install-tab[aria-selected=\"true\"] { background: var(--color-bay-active, #1F242B); color: #FFFFFF; border-color: var(--color-amber, #F59E0B); } .ds-install-tab:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; }"
+    },
+    {
+      "name": "Workbench Calibration Chip",
+      "kind": "chip",
+      "refersTo": "control-chip",
+      "description": "Compact toggle chip for switching terminal themes, segment styles, and sample CLI feeds in the calibration workbench.",
+      "html": "<div class=\"ds-ctrl-group\" role=\"group\" aria-label=\"Segment style\"><button type=\"button\" class=\"ds-ctrl-btn\" aria-pressed=\"true\">Pills</button><button type=\"button\" class=\"ds-ctrl-btn\" aria-pressed=\"false\">Powerline</button><button type=\"button\" class=\"ds-ctrl-btn\" aria-pressed=\"false\">Plain</button></div>",
+      "css": ".ds-ctrl-group { display: flex; flex-wrap: wrap; gap: 6px; } .ds-ctrl-btn { appearance: none; background: var(--color-well, #0D1014); color: var(--color-ink-muted, #9AA8BA); border: 1px solid var(--color-bezel, #2C333C); border-radius: var(--radius-sm, 4px); font-family: var(--font-body, \"Hanken Grotesk\", sans-serif); font-size: 0.84rem; font-weight: 600; padding: 5px 10px; min-height: 34px; cursor: pointer; transition: border-color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), background-color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-ctrl-btn:hover { color: #FFFFFF; border-color: var(--color-bezel-strong, #3B4451); } .ds-ctrl-btn[aria-pressed=\"true\"] { background: var(--color-bay-active, #1F242B); border-color: var(--color-amber, #F59E0B); color: #FFFFFF; } .ds-ctrl-btn:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; }"
+    },
+    {
+      "name": "Multiviewer Monitor Bay",
+      "kind": "card",
+      "refersTo": "monitor-bay",
+      "description": "Selectable CLI feed bay combining channel bar, emerald ON AIR tally pill, recessed UMD screen, and hook command.",
+      "html": "<button type=\"button\" class=\"ds-monitor-bay is-active\" aria-pressed=\"true\"><div class=\"ds-bay-bar\"><span>CH 01 / ANTIGRAVITY (AGY)</span><span class=\"ds-tally-pill\">ON AIR</span></div><div class=\"ds-umd-screen\"><span class=\"ds-seg-cli\">agy</span> <span class=\"ds-seg-model\">gemini-2.5-pro</span> <span class=\"ds-seg-traced\">quota 62% 1h14m</span></div><div class=\"ds-bay-hook\">omniline install --cli agy</div></button>",
+      "css": ".ds-monitor-bay { appearance: none; width: 100%; text-align: left; color: var(--color-ink, #E6EAF0); background: #161A1F; border: 1px solid #252B33; border-radius: var(--radius-md, 8px); padding: 13px 14px; display: flex; flex-direction: column; gap: 12px; cursor: pointer; transition: border-color 240ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), background-color 240ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-monitor-bay:hover { background: var(--color-bay, #1B1F24); border-color: var(--color-bezel-strong, #3B4451); } .ds-monitor-bay.is-active { background: var(--color-bay-active, #1F242B); border-color: var(--color-amber, #F59E0B); } .ds-monitor-bay:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; } .ds-bay-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 0.72rem; font-variant-numeric: tabular-nums; color: var(--color-ink-muted, #9AA8BA); } .ds-tally-pill { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 3px; background: var(--color-well, #0D1014); color: var(--color-ink-muted, #9AA8BA); border: 1px solid var(--color-bezel, #2C333C); } .ds-monitor-bay.is-active .ds-tally-pill { background: var(--color-tally-ok, #10B981); color: #071A12; border-color: var(--color-tally-ok, #10B981); } .ds-umd-screen { background: var(--color-well, #0D1014); border: 1px solid var(--color-bezel, #2C333C); border-radius: var(--radius-sm, 4px); padding: 10px 12px; font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 0.78rem; line-height: 1.65; font-variant-numeric: tabular-nums; color: #DCE3EC; } .ds-seg-cli { color: #10B981; font-weight: 600; } .ds-seg-model { color: #93C5FD; } .ds-seg-traced { background: var(--color-amber, #F59E0B); color: var(--color-chassis, #121417); font-weight: 600; border-radius: 3px; padding: 0 4px; } .ds-bay-hook { font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 0.72rem; color: var(--color-ink-muted, #9AA8BA); }"
+    },
+    {
+      "name": "Traceable Config Token",
+      "kind": "custom",
+      "refersTo": "toml-token",
+      "description": "Interactive inline config.toml widget token that highlights matching statusline segments across all four monitor bays.",
+      "html": "<div class=\"ds-toml-line\"><button type=\"button\" class=\"ds-toml-token\">\"model\"</button> <button type=\"button\" class=\"ds-toml-token is-traced\">\"quota\"</button> <button type=\"button\" class=\"ds-toml-token\">\"context_bar\"</button></div>",
+      "css": ".ds-toml-line { background: var(--color-well, #0D1014); padding: 10px 12px; border: 1px solid var(--color-bezel, #2C333C); border-radius: var(--radius-sm, 4px); display: inline-flex; gap: 6px; font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 0.8rem; } .ds-toml-token { appearance: none; border: 1px solid transparent; background: rgba(245, 158, 11, 0.12); color: #FCD34D; font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: inherit; line-height: 1.35; padding: 0 5px; border-radius: 3px; cursor: pointer; transition: background-color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)), border-color 160ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-toml-token:hover, .ds-toml-token.is-traced { background: var(--color-amber, #F59E0B); color: var(--color-chassis, #121417); border-color: var(--color-amber, #F59E0B); font-weight: 600; } .ds-toml-token:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; }"
+    },
+    {
+      "name": "Broadcast Rack Navigation",
+      "kind": "nav",
+      "refersTo": "rack-nav",
+      "description": "Top rack header bar pairing the emerald tally LED, condensed uppercase wordmark, monospace version chip, and section anchors.",
+      "html": "<header class=\"ds-rack-header\"><a class=\"ds-brand\" href=\"#top\"><span class=\"ds-tally-led\" aria-hidden=\"true\"></span><span class=\"ds-brand-name\">omniline</span><span class=\"ds-version-chip\">v0.1.0</span></a><nav class=\"ds-rack-nav\" aria-label=\"Primary\"><a href=\"#install\">Install</a><a href=\"#workbench\">Workbench</a><a href=\"#editor\">TUI Editor</a><a href=\"#protocols\">Protocols</a></nav></header>",
+      "css": ".ds-rack-header { background: var(--color-chassis, #121417); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0 14px; border-bottom: 1px solid var(--color-bezel, #2C333C); } .ds-brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: #FFFFFF; } .ds-brand:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; } .ds-tally-led { width: 11px; height: 11px; border-radius: 2px; background: var(--color-tally-ok, #10B981); flex: none; } .ds-brand-name { font-family: var(--font-display, \"Barlow Condensed\", sans-serif); font-size: 1.75rem; font-weight: 700; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; } .ds-version-chip { font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 0.78rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink-muted, #9AA8BA); background: var(--color-bay, #1B1F24); border: 1px solid var(--color-bezel, #2C333C); border-radius: var(--radius-sm, 4px); padding: 2px 7px; } .ds-rack-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; font-family: var(--font-body, \"Hanken Grotesk\", sans-serif); font-size: 0.94rem; font-weight: 600; } .ds-rack-nav a { color: var(--color-ink-muted, #9AA8BA); text-decoration: none; padding: 4px 0; transition: color 180ms var(--ease-tally, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-rack-nav a:hover { color: #FFFFFF; } .ds-rack-nav a:focus-visible { outline: 2px solid var(--color-amber, #F59E0B); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Broadcast Master-Control Rack",
+    "overview": "Omniline's visual system treats the browser as a matte dark-anodized broadcast studio rack rather than a soft marketing canvas. Every surface is machined from low-chroma charcoal slate, separated by crisp `1px` structural bezels and recessed display wells so live terminal telemetry, `config.toml` tokens, and one-line install commands remain effortless to scan at high information density.\n\nColor is rationed like hardware tally lights: amber marks the single active channel, traced widget, or primary copy action, while emerald confirms live on-air status, cryptographic verification, and successful clipboard feedback. Depth never relies on ambient drop shadows or frosted glass; instead, five calibrated dark luminance steps distinguish deep recessed code wells from standard rack bays and lifted active channels.\n\nSelf-hosted typography completes the instrument posture—condensed display headers anchor sections without vertical bloat, neutral grotesk prose keeps documentation crisp, and tabular monospace locks telemetry columns and command strings into steady alignment with zero external network requests.",
+    "keyCharacteristics": [
+      "Matte dark-anodized charcoal chassis with zero drop shadows and `1px` machined bezel dividers.",
+      "Two-signal hardware color grammar: amber for active selection and primary actions, emerald for on-air status and verification.",
+      "Five-step tonal surface ladder separating recessed code wells, chassis ground, standby bays, standard bays, and active bays.",
+      "Self-hosted three-voice type system (`Barlow Condensed`, `Hanken Grotesk`, `JetBrains Mono`) with tabular numerals on all telemetry.",
+      "Crisp mechanical corners (`3px`, `4px`, `8px`) with pill radii reserved exclusively for simulated terminal statusline output."
+    ],
+    "rules": [
+      {
+        "name": "The Two-Tally Rule",
+        "body": "Signal Amber (`#F59E0B`) owns user intent—active selection, keyboard focus, and primary CTAs—while On-Air Tally Emerald (`#10B981`) owns system truth—live status, verified commands, and copy confirmation. Never swap their meanings or introduce a third UI chrome accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Telemetry Isolation Rule",
+        "body": "Syntax and statusline segment colors (`#93C5FD`, `#FCD34D`, `#C4B5FD`, `#86EFAC`) and the six simulated terminal themes live strictly inside recessed Display Wells (`#0D1014`). Never leak terminal theme colors into outer rack chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Telemetry Rule",
+        "body": "Every numeric counter, percentage, column width readout, version chip, and statusline screen must use `JetBrains Mono` with `font-variant-numeric: tabular-nums` so live state updates never jitter horizontally.",
+        "section": "typography"
+      },
+      {
+        "name": "The Self-Hosted Zero-Request Rule",
+        "body": "All WOFF2 font faces ship locally under `fonts/` with `font-display: swap`. Never link Google Fonts or external CDN stylesheets.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-Rack Rule",
+        "body": "Never apply drop shadows, ambient glows, or backdrop blur to lift a surface. Communicate depth by stepping one level up the dark tonal ladder and sharpening the `1px` bezel from `#2C333C` to `#3B4451` or `#F59E0B`.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Machined-Corner Rule",
+        "body": "Keep chrome corners tight (`4px` controls nested inside `8px` bays). Reserve pill radii (`999px`) strictly for simulated terminal statusline output so chrome never visually collides with the statusline it frames.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do preserve the five-step dark tonal surface ladder (`#0D1014` → `#121417` → `#161A1F` → `#1B1F24` → `#1F242B`) and `1px solid` bezels to convey depth without shadows.",
+      "Do use Signal Amber (`#F59E0B`) strictly for active selection, traced segments, focus outlines, and primary actions, and On-Air Tally Emerald (`#10B981`) strictly for live status, verified commands, and copy confirmation.",
+      "Do apply `JetBrains Mono` with `font-variant-numeric: tabular-nums` on every telemetry value, counter, version badge, and CLI command.",
+      "Do self-host all fonts and assets locally inside the static artifact with zero external runtime network requests.",
+      "Do represent per-CLI integration capabilities honestly (native `statusLine` hooks for Claude Code and Antigravity, experimental stdio MCP provider for Codex CLI, JSON stdin renderer for Gemini CLI).",
+      "Do keep `prefers-reduced-motion: reduce` support and `2px solid #F59E0B` `:focus-visible` rings intact on every interactive control."
+    ],
+    "donts": [
+      "Don't add drop shadows, ambient glows, or frosted-glass blur to rack bays, buttons, or panels.",
+      "Don't apply pill radii (`999px`) to UI chrome buttons or tabs; reserve pill shapes for simulated terminal statusline output.",
+      "Don't leak simulated terminal theme colors (Catppuccin, Tokyo Night, Nord, Dracula, Gruvbox, ANSI) outside recessed Display Wells (`#0D1014`).",
+      "Don't load external CDNs, remote Google Fonts, or third-party icon fonts.",
+      "Don't fabricate user counts, customer logos, testimonials, latency benchmarks, or stock Gemini CLI hook support."
+    ]
+  }
+}
