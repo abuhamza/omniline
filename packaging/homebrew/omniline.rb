@@ -28,6 +28,7 @@ class Omniline < Formula
 
   def install
     bin.install "omniline"
+    generate_completions_from_executable(bin/"omniline", "completions")
   end
 
   test do

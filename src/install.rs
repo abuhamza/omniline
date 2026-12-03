@@ -1,3 +1,5 @@
+mod picker;
+
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -10,9 +12,22 @@ use crate::config::{
 };
 use crate::env::RuntimeEnv;
 use crate::import::{detect_ccstatusline_config, import_ccstatusline_file};
+use crate::mcp::CODEX_STATUSLINE_TOOL;
 use crate::model::CliKind;
 use crate::preview::ALL_CLIS;
 use crate::time_util::system_time_to_unix;
+
+const CODEX_SERVER: &str = "omniline";
+const GEMINI_MANUAL: &str = "[gemini] unsupported: stock Gemini CLI settings.json has no native statusLine hook (pipe JSON into 'omniline render --cli gemini')";
+
+pub(crate) fn codex_provider_selection(doc: &DocumentMut) -> Option<&Item> {
+    doc.get("tui")?.get("status_line_provider")
+}
+
+pub(crate) fn is_omniline_codex_provider(selection: &Item) -> bool {
+    selection.get("server").and_then(Item::as_str) == Some(CODEX_SERVER)
+        && selection.get("tool").and_then(Item::as_str) == Some(CODEX_STATUSLINE_TOOL)
+}
 
 pub struct InstallOptions {
     pub all: bool,
@@ -84,6 +99,11 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
     stderr: &mut E,
     env: &dyn RuntimeEnv,
 ) -> i32 {
+    if opts.clis.contains(&CliKind::Gemini) {
+        let _ = writeln!(stderr, "omniline: {GEMINI_MANUAL}");
+        return 1;
+    }
+
     let mut bin_path = match opts.binary.clone().or_else(|| env.binary_path()) {
         Some(p) => p,
         None => {
@@ -104,7 +124,6 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
     let bin_str = bin_path.to_string_lossy().into_owned();
 
     let interactive = !opts.all && opts.clis.is_empty();
-    let explicit_cli_mode = !opts.clis.is_empty();
     let targets = if !opts.clis.is_empty() {
         opts.clis.clone()
     } else {
@@ -118,6 +137,34 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
         }
         if opts.all {
             found
+        } else if env.interactive_terminal() {
+            let supported: Vec<_> = found
+                .iter()
+                .copied()
+                .filter(|cli| *cli != CliKind::Gemini)
+                .collect();
+            let gemini_detected = found.contains(&CliKind::Gemini);
+            if supported.is_empty() {
+                let _ = writeln!(
+                    stdout,
+                    "Gemini CLI supports manual rendering with 'omniline render --cli gemini'."
+                );
+                return 0;
+            }
+            match picker::pick(&supported, gemini_detected, opts.dry_run, stdout) {
+                Ok(selected) if !selected.is_empty() => selected,
+                Ok(_) => {
+                    let _ = writeln!(stdout, "Install cancelled.");
+                    return 0;
+                }
+                Err(err) => {
+                    let _ = writeln!(
+                        stderr,
+                        "omniline: {err}. Use --cli <CLI> or --all to select targets."
+                    );
+                    return 1;
+                }
+            }
         } else {
             let names: Vec<String> = found.iter().map(|c| c.to_string()).collect();
             let _ = write!(
@@ -146,12 +193,7 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
 
     for cli in &targets {
         if *cli == CliKind::Gemini {
-            let msg = "[gemini] unsupported: stock Gemini CLI settings.json has no native statusLine hook (pipe JSON into 'omniline render --cli gemini')";
-            if explicit_cli_mode {
-                let _ = writeln!(stderr, "omniline: {msg}");
-                return 1;
-            }
-            let _ = writeln!(stdout, "{msg}");
+            let _ = writeln!(stdout, "{GEMINI_MANUAL}");
             continue;
         }
         let path = match host_config_path(*cli, env) {
@@ -292,6 +334,9 @@ fn install_one<W: Write>(
 
     if existing.as_deref() == Some(updated.as_str()) {
         let _ = writeln!(stdout, "[{cli}] unchanged ({})", path.display());
+        if cli == CliKind::Codex && !dry_run {
+            print_codex_setup(&updated, stdout);
+        }
         return Ok(());
     }
 
@@ -307,7 +352,38 @@ fn install_one<W: Write>(
 
     write_file_preserving_target(path, &updated, true)?;
     let _ = writeln!(stdout, "[{cli}] installed -> {}", path.display());
+    if cli == CliKind::Codex {
+        print_codex_setup(&updated, stdout);
+    }
     Ok(())
+}
+
+fn print_codex_setup<W: Write>(config: &str, stdout: &mut W) {
+    let Ok(doc) = config.parse::<DocumentMut>() else {
+        return;
+    };
+    if doc
+        .get("mcp_servers")
+        .and_then(|servers| servers.get(CODEX_SERVER))
+        .and_then(|server| server.get("enabled"))
+        .and_then(Item::as_bool)
+        == Some(false)
+    {
+        let _ = writeln!(
+            stdout,
+            "[codex] Omniline registered. Its MCP server is disabled in Codex settings."
+        );
+    } else if codex_provider_selection(&doc).is_some_and(is_omniline_codex_provider) {
+        let _ = writeln!(
+            stdout,
+            "[codex] Omniline selected. Restart Codex to load it."
+        );
+    } else {
+        let _ = writeln!(
+            stdout,
+            "[codex] Omniline registered. To switch, restart Codex and select Omniline in /statusline."
+        );
+    }
 }
 
 pub(crate) fn format_statusline_command(cli: CliKind, bin_str: &str) -> String {
@@ -444,7 +520,7 @@ fn patch_json_settings(
     Ok(pretty)
 }
 
-fn ensure_table_mut<'a>(doc: &'a mut DocumentMut, key: &str, implicit: bool) -> &'a mut Table {
+fn ensure_table_mut<'a>(doc: &'a mut Table, key: &str, implicit: bool) -> &'a mut Table {
     if !doc.contains_key(key) {
         let mut tbl = Table::new();
         tbl.set_implicit(implicit);
@@ -469,21 +545,11 @@ fn patch_codex_toml(existing: Option<&str>, bin_str: &str) -> Result<String, Str
         _ => DocumentMut::new(),
     };
 
-    let features = ensure_table_mut(&mut doc, "features", false);
+    let features = ensure_table_mut(doc.as_table_mut(), "features", false);
     features["tui_extensions_statusline"] = value(true);
 
-    let servers = ensure_table_mut(&mut doc, "mcp_servers", true);
-    if !servers.contains_key("omniline") {
-        servers["omniline"] = Item::Table(Table::new());
-    } else if let Some(inline) = servers["omniline"].as_inline_table().cloned() {
-        servers["omniline"] = Item::Table(inline.into_table());
-    } else if !servers["omniline"].is_table() {
-        servers["omniline"] = Item::Table(Table::new());
-    }
-
-    let omniline_tbl = servers["omniline"]
-        .as_table_mut()
-        .expect("omniline mcp table ensured");
+    let servers = ensure_table_mut(doc.as_table_mut(), "mcp_servers", true);
+    let omniline_tbl = ensure_table_mut(servers, CODEX_SERVER, false);
     omniline_tbl["command"] = value(bin_str);
     let mut args = Array::new();
     args.push("mcp");
@@ -493,11 +559,30 @@ fn patch_codex_toml(existing: Option<&str>, bin_str: &str) -> Result<String, Str
         omniline_tbl["env_vars"] = value(Array::new());
     }
     if let Some(vars) = omniline_tbl["env_vars"].as_array_mut() {
-        for name in ["XDG_CONFIG_HOME", "XDG_CACHE_HOME", "CODEX_HOME"] {
+        for name in [
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "CODEX_HOME",
+            "NO_COLOR",
+        ] {
             if !vars.iter().any(|entry| entry.as_str() == Some(name)) {
                 vars.push(name);
             }
         }
+    }
+
+    let enabled = omniline_tbl.get("enabled").and_then(Item::as_bool) != Some(false);
+    if enabled && codex_provider_selection(&doc).is_none() {
+        let mut provider = toml_edit::InlineTable::new();
+        provider.insert("server", TomlValue::from(CODEX_SERVER));
+        provider.insert("tool", TomlValue::from(CODEX_STATUSLINE_TOOL));
+        if !doc.contains_key("tui") {
+            doc["tui"] = Item::Table(Table::new());
+        }
+        let tui = doc["tui"]
+            .as_table_like_mut()
+            .ok_or("expected Codex tui settings to be a table")?;
+        tui.insert("status_line_provider", value(provider));
     }
 
     Ok(doc.to_string())
@@ -712,22 +797,19 @@ fn unpatch_codex_toml(existing: &str) -> Result<Option<String>, String> {
         .map_err(|err| format!("invalid Codex config.toml: {err}"))?;
     let mut changed = false;
 
-    if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_mut)
-        && servers.remove("omniline").is_some()
+    if let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut)
+        && servers.remove(CODEX_SERVER).is_some()
     {
         changed = true;
         if servers.is_empty() {
             doc.remove("mcp_servers");
         }
-    } else if let Some(inline) = doc
-        .get_mut("mcp_servers")
-        .and_then(Item::as_inline_table_mut)
-        && inline.remove("omniline").is_some()
+    }
+    if codex_provider_selection(&doc).is_some_and(is_omniline_codex_provider)
+        && let Some(tui) = doc.get_mut("tui").and_then(Item::as_table_like_mut)
     {
+        tui.remove("status_line_provider");
         changed = true;
-        if inline.is_empty() {
-            doc.remove("mcp_servers");
-        }
     }
 
     if changed {

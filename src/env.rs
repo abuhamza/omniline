@@ -1,3 +1,4 @@
+use std::io::{self, IsTerminal};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -8,6 +9,10 @@ pub trait RuntimeEnv: Sync {
     fn cache_dir(&self) -> Option<PathBuf>;
     fn current_dir(&self) -> Option<PathBuf>;
     fn env_var(&self, key: &str) -> Option<String>;
+
+    fn interactive_terminal(&self) -> bool {
+        false
+    }
 
     fn binary_path(&self) -> Option<PathBuf> {
         std::env::current_exe().ok()
@@ -91,5 +96,11 @@ impl RuntimeEnv for SystemEnv {
 
     fn env_var(&self, key: &str) -> Option<String> {
         std::env::var(key).ok()
+    }
+
+    fn interactive_terminal(&self) -> bool {
+        io::stdin().is_terminal()
+            && io::stdout().is_terminal()
+            && self.env_var("TERM").as_deref() != Some("dumb")
     }
 }

@@ -71,5 +71,14 @@ mv -f -- "$staged_binary" "$install_dir/omniline"
 printf 'Installed %s in %s\n' "$version" "$install_dir"
 case ":$PATH:" in
     *":$install_dir:"*) ;;
-    *) printf 'Add %s to PATH before running omniline.\n' "$install_dir" ;;
+    *)
+        printf 'Run this in your current shell (sh, Bash, or Zsh):\n'
+        if [ "$install_dir" = "$HOME/.local/bin" ]; then
+            printf '  export PATH="$HOME/.local/bin:$PATH"\n'
+        else
+            path_entry=$(cd -- "$install_dir" && pwd -P)
+            path_entry=$(printf '%s' "$path_entry" | sed "s/'/'\\\\''/g")
+            printf "  export PATH='%s':\"\$PATH\"\n" "$path_entry"
+        fi
+        ;;
 esac

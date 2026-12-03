@@ -21,7 +21,8 @@ pub mod widgets;
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
+use clap_complete::Generator;
 
 use crate::adapters::{ParseOutcome, parse_payload};
 use crate::capture::capture_to_disk;
@@ -67,6 +68,15 @@ where
     };
 
     match parsed.command {
+        Command::Completions { shell } => {
+            let mut command = Cli::command().bin_name("omniline");
+            command.build();
+            if let Err(err) = shell.try_generate(&command, stdout) {
+                let _ = writeln!(stderr, "omniline: failed to generate completions: {err}");
+                return 1;
+            }
+            0
+        }
         Command::Render {
             cli,
             config: config_path,

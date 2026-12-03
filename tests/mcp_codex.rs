@@ -275,6 +275,7 @@ fn mcp_codex_exposes_statusline_resource_uses_turn_context_model_and_avoids_cach
     env.set_now_unix(1_796_000_400);
     env.write_config(
         r#"
+color_depth = "truecolor"
 lines = [
   ["cli", "model", "tokens"],
   ["quota", "context_bar"]
@@ -361,21 +362,55 @@ lines = [
             .expect("resource text"),
     )
     .expect("ui json");
-    let plain = ui_json.as_str().expect("plain Codex UI text leaf");
-    assert!(!plain.contains(['\x1b', '\n']));
+    let children = ui_json["children"].as_array().expect("Codex UI text spans");
+    let plain: String = children
+        .iter()
+        .map(|child| {
+            child
+                .as_str()
+                .unwrap_or_else(|| child["children"][0].as_str().unwrap())
+        })
+        .collect();
+    assert!(!plain.contains('\x1b'));
+    let (first, second) = plain.split_once('\n').expect("two configured rows");
     assert!(
-        plain.contains("gpt-5.3-codex") && !plain.contains("openai"),
+        first.contains("gpt-5.3-codex") && !first.contains("openai"),
         "expected turn_context model, not model_provider: {plain}"
     );
+    assert!(children.iter().any(|child| {
+        child["props"]["color"] == "status-model" && child["children"][0] == "gpt-5.3-codex"
+    }));
     assert!(
-        plain.contains("64.0k/256.0k (25%)"),
+        second.contains("64.0k/256.0k (25%)"),
         "expected active context without double-counting cached tokens: {plain}"
     );
     assert!(
-        plain.contains("wk 40%"),
+        second.contains("wk 40%"),
         "expected primary bucket with window_minutes=10080 classified as wk: {plain}"
     );
     assert_eq!(responses[3]["error"]["code"], -32600);
+}
+
+#[test]
+fn mcp_codex_keeps_configured_rows_with_no_color() {
+    let env = TestEnv::new().with_var("NO_COLOR", "1");
+    env.write_config(r#"lines = [["cli"], ["model"]]"#);
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "resources/read",
+        "params": {
+            "uri": "ui://omniline/statusline",
+            "arguments": { "model": "fixture-model" }
+        }
+    });
+    let result = run_cli(&["mcp", "codex"], &format!("{request}\n"), &env);
+    let responses = parse_ndjson(&result.stdout);
+    let text = responses[0]["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap(),
+        "[codex]\nfixture-model"
+    );
 }
 
 #[cfg(unix)]

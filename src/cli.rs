@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::builder::{PossibleValuesParser, TypedValueParser};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::model::CliKind;
 
@@ -17,6 +18,12 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Print a shell script that completes Omniline commands and options
+    Completions {
+        /// Shell to generate completions for
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
     /// Render statusline from stdin JSON payload
     Render {
         /// Explicitly select the source CLI adapter
@@ -99,7 +106,7 @@ pub enum Command {
         all: bool,
 
         /// Target specific CLI(s) (repeatable)
-        #[arg(long, value_enum)]
+        #[arg(long, value_parser = install_cli_parser())]
         cli: Vec<CliKind>,
 
         /// Preview planned mutations without modifying host config files
@@ -195,4 +202,13 @@ pub enum McpTarget {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+}
+
+fn install_cli_parser() -> impl TypedValueParser<Value = CliKind> {
+    let values = CliKind::value_variants().iter().filter_map(|cli| {
+        cli.to_possible_value()
+            .map(|value| value.hide(*cli == CliKind::Gemini))
+    });
+    PossibleValuesParser::new(values)
+        .map(|name| CliKind::from_str(&name, false).expect("known CLI"))
 }
