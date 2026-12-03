@@ -396,7 +396,7 @@ timeout_ms = 2500
     let second = env.root.path().join("second");
     std::fs::create_dir(&first).expect("first workspace");
     std::fs::create_dir(&second).expect("second workspace");
-    let request = |cwd: &std::path::Path, model: &str| {
+    let request = |cwd: Option<&std::path::Path>, model: &str| {
         json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -412,17 +412,21 @@ timeout_ms = 2500
     };
     let sessions = env.root.path().join("home/.codex/sessions");
     std::fs::create_dir_all(&sessions).expect("rollout directory");
-    std::fs::write(
-        sessions.join("rollout-test-thread.jsonl"),
-        "{\"type\":\"turn_context\",\"payload\":{\"model\":\"rollout-model\"}}\n",
-    )
-    .expect("write fixture rollout");
+    let record_rollout = |cwd: &std::path::Path, model: &str| {
+        let record = json!({"type": "turn_context", "payload": {"model": model, "cwd": cwd}});
+        std::fs::write(
+            sessions.join("rollout-test-thread.jsonl"),
+            format!("{record}\n"),
+        )
+        .expect("write fixture rollout");
+    };
+    record_rollout(&first, "rollout-model");
     let mut mcp = LiveMcp::start(&env);
-    let initial = mcp.wait_for_footer(&request(&first, ""), "rollout-model");
+    let initial = mcp.wait_for_footer(&request(None, ""), "rollout-model");
     let initial_text = initial["result"]["contents"][0]["text"].as_str().unwrap();
     assert!(!initial_text.contains("widget-first"));
 
-    let updated = mcp.wait_for_footer(&request(&first, "updated-model"), "widget-first");
+    let updated = mcp.wait_for_footer(&request(None, "updated-model"), "widget-first");
     assert!(
         updated["result"]["contents"][0]["text"]
             .as_str()
@@ -430,34 +434,43 @@ timeout_ms = 2500
             .contains("updated-model")
     );
 
-    let other = mcp.request(&request(&second, "other-model"));
+    record_rollout(&second, "other-model");
+    let other = mcp.wait_for_footer(&request(None, ""), "other-model");
     assert!(
         !other["result"]["contents"][0]["text"]
             .as_str()
             .unwrap()
             .contains("widget-first")
     );
-    mcp.wait_for_footer(&request(&second, "other-model"), "widget-second");
+    mcp.wait_for_footer(&request(None, ""), "widget-second");
+    let explicit = mcp.request(&request(Some(&first), "explicit-model"));
+    let text = explicit["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(text.contains("explicit-model"));
+    assert!(!text.contains("widget-second"));
 
     env.write_config("lines = [[\"cli\"]]");
-    let edited = mcp.wait_for_footer(&request(&second, "other-model"), "[codex]");
+    let edited = mcp.wait_for_footer(&request(None, ""), "[codex]");
     let text = edited["result"]["contents"][0]["text"].as_str().unwrap();
     assert!(!text.contains("other-model"));
     assert!(!text.contains("widget-second"));
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn live_codex_mcp_stops_a_running_widget_when_stdin_closes() {
     let env = TestEnv::new();
-    env.write_config(
+    #[cfg(unix)]
+    let command = "touch started; sleep 5";
+    #[cfg(windows)]
+    let command = r#"powershell.exe -NoProfile -Command "$PID | Set-Content -Encoding ascii started; Start-Sleep -Seconds 30""#;
+    env.write_config(&format!(
         r#"
 lines = [["cli", "custom.slow"]]
 [custom.slow]
-command = 'touch started; sleep 5'
+command = '{command}'
 timeout_ms = 5000
 "#,
-    );
+    ));
     let workspace = env.root.path().join("work");
     std::fs::create_dir(&workspace).expect("workspace");
     let request = json!({
@@ -472,14 +485,33 @@ timeout_ms = 5000
     let mut mcp = LiveMcp::start(&env);
     mcp.request(&request);
     let started = workspace.join("started");
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while !started.is_file() {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let marker = loop {
+        if let Ok(marker) = std::fs::read_to_string(&started)
+            && (cfg!(unix) || !marker.trim().is_empty())
+        {
+            break marker;
+        }
         assert!(Instant::now() < deadline, "widget did not start");
         std::thread::sleep(Duration::from_millis(10));
-    }
+    };
+    #[cfg(windows)]
+    let descendant = {
+        use std::os::windows::io::{FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+
+        let pid = marker.trim().parse::<u32>().expect("PowerShell PID");
+        // Request a handle that only waits on the descendant being tested.
+        let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        assert!(!raw.is_null(), "open PowerShell process");
+        // OpenProcess returned a new, owned handle.
+        unsafe { OwnedHandle::from_raw_handle(raw) }
+    };
+    #[cfg(unix)]
+    drop(marker);
 
     drop(mcp.child.stdin.take());
-    let deadline = Instant::now() + Duration::from_millis(800);
+    let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         if let Some(status) = mcp.child.try_wait().expect("check process status") {
             assert!(status.success());
@@ -490,5 +522,19 @@ timeout_ms = 5000
             "provider stayed alive after stdin closed"
         );
         std::thread::sleep(Duration::from_millis(10));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::WAIT_OBJECT_0, System::Threading::WaitForSingleObject,
+        };
+
+        // The owned handle remains live through the wait.
+        let wait = unsafe { WaitForSingleObject(descendant.as_raw_handle(), 1000) };
+        assert_eq!(
+            wait, WAIT_OBJECT_0,
+            "PowerShell remained alive after disconnect"
+        );
     }
 }

@@ -220,6 +220,10 @@ fn file_meta_sig(path: &Path) -> String {
 }
 
 fn run_git(cwd: &Path, args: &[&str], budget: &ProcessBudget<'_>) -> Option<String> {
+    git_text(git_output(cwd, args, budget))
+}
+
+fn git_output(cwd: &Path, args: &[&str], budget: &ProcessBudget<'_>) -> Output {
     let mut command = Command::new("git");
     command
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -229,7 +233,11 @@ fn run_git(cwd: &Path, args: &[&str], budget: &ProcessBudget<'_>) -> Option<Stri
         .arg("-C")
         .arg(cwd)
         .args(args);
-    match budget.run(&mut command, MAX_GIT_OUTPUT_BYTES + 1) {
+    budget.run(&mut command, MAX_GIT_OUTPUT_BYTES + 1)
+}
+
+fn git_text(output: Output) -> Option<String> {
+    match output {
         Output::Success(bytes) if bytes.len() <= MAX_GIT_OUTPUT_BYTES => {
             Some(String::from_utf8_lossy(&bytes).trim().to_owned())
         }
@@ -283,10 +291,13 @@ fn collect_git_branch(cwd: &Path, budget: &ProcessBudget<'_>, info: &mut GitInfo
 }
 
 fn collect_git_diff(cwd: &Path, budget: &ProcessBudget<'_>, info: &mut GitInfo) {
-    let numstat = run_git(cwd, &["diff", "--numstat", "HEAD"], budget)
-        .or_else(|| run_git(cwd, &["diff", "--numstat", EMPTY_TREE_SHA], budget))
-        .unwrap_or_default();
-    (info.insertions, info.deletions) = parse_numstat(&numstat);
+    let output = match git_output(cwd, &["diff", "--numstat", "HEAD"], budget) {
+        Output::Failed => git_output(cwd, &["diff", "--numstat", EMPTY_TREE_SHA], budget),
+        output => output,
+    };
+    if let Some(numstat) = git_text(output) {
+        (info.insertions, info.deletions) = parse_numstat(&numstat);
+    }
     info.dirty = if info.insertions > 0 || info.deletions > 0 {
         true
     } else {

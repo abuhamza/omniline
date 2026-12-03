@@ -6,6 +6,7 @@ use std::thread::Scope;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+use unicode_width::UnicodeWidthStr;
 
 use crate::adapters::codex::{
     LocalCodexSession, load_statusline_session, parse_statusline_snapshot,
@@ -125,9 +126,6 @@ impl Background {
         let local = cached
             .map(|entry| &entry.local)
             .filter(|local| local.available());
-        let cached_workspace = cached
-            .and_then(|entry| entry.workspace.as_ref())
-            .filter(|workspace| workspace.available());
         let empty_session = LocalCodexSession::default();
         let snapshot =
             parse_statusline_snapshot(state, local.map_or(&empty_session, |local| &local.value));
@@ -146,13 +144,27 @@ impl Background {
             home_dir: self.home_dir.clone(),
             ..WorkspaceInfo::default()
         };
+        let cached_workspace = cached
+            .and_then(|entry| entry.workspace.as_ref())
+            .filter(|workspace| workspace.available() && workspace.value.cwd == fallback.cwd);
         let workspace = cached_workspace.map_or(&fallback, |workspace| &workspace.value);
         let now_unix = system_time_to_unix(env.now());
         let mut footer = render_snapshot(&snapshot, workspace, config, env, now_unix);
         if cached_workspace.is_some_and(|entry| entry.updated.elapsed() >= STALE_AFTER)
             && (workspace.git.is_some() || !workspace.custom_outputs.is_empty())
         {
-            footer.push_str(" · cached");
+            let marker = " · cached";
+            let width = env
+                .env_var("COLUMNS")
+                .and_then(|value| value.trim().parse::<usize>().ok())
+                .filter(|width| *width > 0);
+            let used = footer.lines().map(UnicodeWidthStr::width).sum::<usize>()
+                + footer.lines().count().saturating_sub(1) * " · ".width();
+            if width.is_none_or(|width| used + marker.width() <= width) {
+                footer.push_str(marker);
+            } else {
+                footer = render_snapshot(&snapshot, &fallback, config, env, now_unix);
+            }
         }
         footer
     }
@@ -206,11 +218,6 @@ fn refresh(
     cancellation: &Cancellation,
 ) {
     let mut previous_config = None;
-    if cancellation.is_cancelled()
-        || refresh_config(config_path, env, &updates, &mut previous_config).is_none()
-    {
-        return;
-    }
     for key in requests {
         if cancellation.is_cancelled() {
             break;

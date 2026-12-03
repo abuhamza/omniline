@@ -4,6 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+mod windows;
+
 const PROCESS_POLL: Duration = Duration::from_millis(5);
 
 #[derive(Default)]
@@ -51,12 +54,16 @@ impl<'a> ProcessBudget<'a> {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        let Ok(mut child) = command
+        command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        let Ok((mut child, _job)) = windows::spawn_in_job(command) else {
+            return Output::Failed;
+        };
+        #[cfg(not(windows))]
+        let Ok(mut child) = command.spawn() else {
             return Output::Failed;
         };
         let Some(mut stdout) = child.stdout.take() else {
