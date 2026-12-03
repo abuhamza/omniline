@@ -74,7 +74,7 @@ case ":$PATH:" in
     *)
         printf 'Run this in your current shell (sh, Bash, or Zsh):\n'
         if [ "$install_dir" = "$HOME/.local/bin" ]; then
-            printf '  export PATH="$HOME/.local/bin:$PATH"\n'
+            printf '%s\n' "  export PATH=\"\$HOME/.local/bin:\$PATH\""
         else
             path_entry=$(cd -- "$install_dir" && pwd -P)
             path_entry=$(printf '%s' "$path_entry" | sed "s/'/'\\\\''/g")
