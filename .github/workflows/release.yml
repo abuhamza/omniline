@@ -45,7 +45,7 @@ jobs:
           if [[ "$current" == "$TESTED_SHA" ]]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           fi
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         if: steps.check.outputs.current == 'true'
         id: release
         with:
