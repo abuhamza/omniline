@@ -1,7 +1,7 @@
 mod common;
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,6 @@ fn parse_ndjson(output: &str) -> Vec<Value> {
 
 struct LiveMcp {
     child: Child,
-    input: ChildStdin,
     replies: Receiver<Value>,
 }
 
@@ -34,7 +33,6 @@ impl LiveMcp {
             .stdout(Stdio::piped())
             .spawn()
             .expect("start Omniline");
-        let input = child.stdin.take().expect("stdin pipe");
         let output = child.stdout.take().expect("stdout pipe");
         let (sender, replies) = mpsc::channel();
         std::thread::spawn(move || {
@@ -48,15 +46,12 @@ impl LiveMcp {
                 }
             }
         });
-        Self {
-            child,
-            input,
-            replies,
-        }
+        Self { child, replies }
     }
 
     fn request(&mut self, request: &Value) -> Value {
-        writeln!(self.input, "{request}").expect("send MCP request");
+        writeln!(self.child.stdin.as_mut().expect("stdin pipe"), "{request}")
+            .expect("send MCP request");
         self.replies
             .recv_timeout(Duration::from_millis(800))
             .expect("MCP request must reply within the Codex deadline")
@@ -415,10 +410,16 @@ timeout_ms = 2500
             }
         })
     };
+    let sessions = env.root.path().join("home/.codex/sessions");
+    std::fs::create_dir_all(&sessions).expect("rollout directory");
+    std::fs::write(
+        sessions.join("rollout-test-thread.jsonl"),
+        "{\"type\":\"turn_context\",\"payload\":{\"model\":\"rollout-model\"}}\n",
+    )
+    .expect("write fixture rollout");
     let mut mcp = LiveMcp::start(&env);
-    let initial = mcp.request(&request(&first, "initial-model"));
+    let initial = mcp.wait_for_footer(&request(&first, ""), "rollout-model");
     let initial_text = initial["result"]["contents"][0]["text"].as_str().unwrap();
-    assert!(initial_text.contains("initial-model"));
     assert!(!initial_text.contains("widget-first"));
 
     let updated = mcp.wait_for_footer(&request(&first, "updated-model"), "widget-first");
@@ -437,4 +438,57 @@ timeout_ms = 2500
             .contains("widget-first")
     );
     mcp.wait_for_footer(&request(&second, "other-model"), "widget-second");
+
+    env.write_config("lines = [[\"cli\"]]");
+    let edited = mcp.wait_for_footer(&request(&second, "other-model"), "[codex]");
+    let text = edited["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(!text.contains("other-model"));
+    assert!(!text.contains("widget-second"));
+}
+
+#[cfg(unix)]
+#[test]
+fn live_codex_mcp_stops_a_running_widget_when_stdin_closes() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [["cli", "custom.slow"]]
+[custom.slow]
+command = 'touch started; sleep 5'
+timeout_ms = 5000
+"#,
+    );
+    let workspace = env.root.path().join("work");
+    std::fs::create_dir(&workspace).expect("workspace");
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "resources/read",
+        "params": {
+            "uri": "ui://omniline/statusline",
+            "_meta": { "com.openai/codex-statusline-state": {
+                "thread": { "workspace": { "cwd": workspace } }
+            }}
+        }
+    });
+    let mut mcp = LiveMcp::start(&env);
+    mcp.request(&request);
+    let started = workspace.join("started");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !started.is_file() {
+        assert!(Instant::now() < deadline, "widget did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    drop(mcp.child.stdin.take());
+    let deadline = Instant::now() + Duration::from_millis(800);
+    loop {
+        if let Some(status) = mcp.child.try_wait().expect("check process status") {
+            assert!(status.success());
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "provider stayed alive after stdin closed"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

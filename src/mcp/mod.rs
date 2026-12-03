@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::adapters::codex;
 use crate::config::{Config, load_config};
-use crate::enrich::enrich_workspace;
+use crate::enrich::{Cancellation, enrich_workspace};
 use crate::env::RuntimeEnv;
 use crate::model::{CliKind, SessionSnapshot};
 use crate::render::render_snapshot;
@@ -49,9 +49,12 @@ pub fn serve_codex<R: BufRead, W: Write, E: Write>(
     config_path: Option<&Path>,
     env: &dyn RuntimeEnv,
 ) -> i32 {
+    let cancellation = Cancellation::default();
     std::thread::scope(|scope| {
-        let mut background = Background::start(scope, config_path, env);
-        serve_messages(stdin, stdout, stderr, config_path, env, &mut background)
+        let mut background = Background::start(scope, config_path, env, &cancellation);
+        let code = serve_messages(stdin, stdout, stderr, config_path, env, &mut background);
+        cancellation.cancel();
+        code
     })
 }
 
