@@ -121,15 +121,11 @@ impl<'a> ProcessBudget<'a> {
 fn terminate(child: &mut Child) {
     #[cfg(unix)]
     {
-        let pid = child.id();
-        if pid > 1 {
-            let pgid = format!("-{pid}");
-            let _ = Command::new("kill")
-                .args(["-s", "KILL", "--", &pgid])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+        if let Ok(pgid) = libc::pid_t::try_from(child.id())
+            && pgid > 1
+        {
+            // ProcessBudget spawns Unix commands with process_group(0), so the child PID is its PGID.
+            let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
         }
     }
     let _ = child.kill();

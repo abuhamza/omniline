@@ -457,13 +457,26 @@ timeout_ms = 2500
 
 #[cfg(any(unix, windows))]
 #[test]
+#[ignore]
+fn slow_widget_descendant_fixture() {
+    let Some(marker_path) = std::env::var_os("OMNILINE_TEST_WIDGET_STARTED") else {
+        return;
+    };
+    let marker = std::path::PathBuf::from(marker_path);
+    let tmp = marker.with_extension("tmp");
+    std::fs::write(&tmp, std::process::id().to_string()).expect("write widget pid");
+    std::fs::rename(&tmp, &marker).expect("publish widget pid");
+    std::thread::sleep(Duration::from_secs(30));
+}
+
+#[cfg(any(unix, windows))]
+#[test]
 fn live_codex_mcp_stops_a_running_widget_when_stdin_closes() {
     let env = TestEnv::new();
     #[cfg(unix)]
-    let command = "touch started; sleep 5";
+    let command = "sh ./widget.sh";
     #[cfg(windows)]
-    let command =
-        "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File widget.ps1";
+    let command = r".\widget.cmd";
     env.write_config(&format!(
         r#"
 lines = [["cli", "custom.slow"]]
@@ -474,12 +487,30 @@ timeout_ms = 5000
     ));
     let workspace = env.root.path().join("work");
     std::fs::create_dir(&workspace).expect("workspace");
+    let test_exe = std::env::current_exe().expect("current test binary");
+    let exe = test_exe.to_str().expect("utf-8 test binary path");
+    #[cfg(unix)]
+    {
+        let escaped = exe.replace('\'', "'\\''");
+        std::fs::write(
+            workspace.join("widget.sh"),
+            format!(
+                "OMNILINE_TEST_WIDGET_STARTED=started '{escaped}' --ignored --exact slow_widget_descendant_fixture --nocapture; exit 0\n"
+            ),
+        )
+        .expect("write Unix widget fixture");
+    }
     #[cfg(windows)]
-    std::fs::write(
-        workspace.join("widget.ps1"),
-        "Set-Content -LiteralPath started -Value $PID -Encoding ascii\nStart-Sleep -Seconds 30\n",
-    )
-    .expect("PowerShell fixture");
+    {
+        let exe = exe.strip_prefix(r"\\?\").unwrap_or(exe);
+        std::fs::write(
+            workspace.join("widget.cmd"),
+            format!(
+                "@echo off\r\nset \"OMNILINE_TEST_WIDGET_STARTED=started\"\r\n\"{exe}\" --ignored --exact slow_widget_descendant_fixture --nocapture\r\n"
+            ),
+        )
+        .expect("write Windows widget fixture");
+    }
     let request = json!({
         "jsonrpc": "2.0", "id": 1, "method": "resources/read",
         "params": {
@@ -495,27 +526,31 @@ timeout_ms = 5000
     let deadline = Instant::now() + Duration::from_secs(4);
     let marker = loop {
         if let Ok(marker) = std::fs::read_to_string(&started)
-            && (cfg!(unix) || !marker.trim().is_empty())
+            && !marker.trim().is_empty()
         {
             break marker;
         }
         assert!(Instant::now() < deadline, "widget did not start");
         std::thread::sleep(Duration::from_millis(10));
     };
+    let pid = marker.trim().parse::<u32>().expect("widget descendant PID");
+    assert_ne!(pid, mcp.child.id());
     #[cfg(windows)]
     let descendant = {
         use std::os::windows::io::{FromRawHandle, OwnedHandle};
         use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
 
-        let pid = marker.trim().parse::<u32>().expect("PowerShell PID");
         // Request a handle that only waits on the descendant being tested.
         let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-        assert!(!raw.is_null(), "open PowerShell process");
+        assert!(!raw.is_null(), "open widget descendant process");
         // OpenProcess returned a new, owned handle.
         unsafe { OwnedHandle::from_raw_handle(raw) }
     };
     #[cfg(unix)]
-    drop(marker);
+    assert!(
+        unix_process_alive(pid),
+        "widget descendant was not alive before disconnect"
+    );
 
     drop(mcp.child.stdin.take());
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -538,10 +573,40 @@ timeout_ms = 5000
         };
 
         // The owned handle remains live through the wait.
-        let wait = unsafe { WaitForSingleObject(descendant.as_raw_handle(), 1000) };
+        let wait = unsafe { WaitForSingleObject(descendant.as_raw_handle(), 2000) };
         assert_eq!(
             wait, WAIT_OBJECT_0,
-            "PowerShell remained alive after disconnect"
+            "widget descendant remained alive after disconnect"
         );
     }
+    #[cfg(unix)]
+    {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if !unix_process_alive(pid) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "widget descendant remained alive after disconnect"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[cfg(unix)]
+fn unix_process_alive(pid: u32) -> bool {
+    let Ok(output) = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let state = String::from_utf8_lossy(&output.stdout);
+    let trimmed = state.trim();
+    !trimmed.is_empty() && !trimmed.starts_with('Z')
 }
