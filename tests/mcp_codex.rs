@@ -462,7 +462,8 @@ fn live_codex_mcp_stops_a_running_widget_when_stdin_closes() {
     #[cfg(unix)]
     let command = "touch started; sleep 5";
     #[cfg(windows)]
-    let command = r#"powershell.exe -NoProfile -Command "$PID | Set-Content -Encoding ascii started; Start-Sleep -Seconds 30""#;
+    let command =
+        "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File widget.ps1";
     env.write_config(&format!(
         r#"
 lines = [["cli", "custom.slow"]]
@@ -473,6 +474,12 @@ timeout_ms = 5000
     ));
     let workspace = env.root.path().join("work");
     std::fs::create_dir(&workspace).expect("workspace");
+    #[cfg(windows)]
+    std::fs::write(
+        workspace.join("widget.ps1"),
+        "Set-Content -LiteralPath started -Value $PID -Encoding ascii\nStart-Sleep -Seconds 30\n",
+    )
+    .expect("PowerShell fixture");
     let request = json!({
         "jsonrpc": "2.0", "id": 1, "method": "resources/read",
         "params": {
