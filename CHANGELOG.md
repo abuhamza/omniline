@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.1](https://github.com/abuhamza/omniline/compare/v0.2.0...v0.2.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* keep Codex status line responsive during slow refreshes ([770ed08](https://github.com/abuhamza/omniline/commit/770ed088242a41ab56e2dfcab058f1f0b4872fd2))
+* keep Codex status line responsive during slow refreshes ([b8ffd36](https://github.com/abuhamza/omniline/commit/b8ffd36af75075fbf5e84e2cba83c5b9994b1989))
+* keep footer data scoped and clean up command trees ([881f58f](https://github.com/abuhamza/omniline/commit/881f58f6808c795c8e079c87570e8fea87ff596f))
+* kill Unix process groups via libc and speed up Windows cleanup test ([#28](https://github.com/abuhamza/omniline/issues/28)) ([9150228](https://github.com/abuhamza/omniline/commit/91502280e82ba82b6488a48a75d6e14930f3c945))
+* preserve partial footer data and cancel pending refreshes ([81296d6](https://github.com/abuhamza/omniline/commit/81296d6ac41588262f0834d116d4fb4d4f9b4d43))
+
 ## [0.2.0](https://github.com/abuhamza/omniline/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 
