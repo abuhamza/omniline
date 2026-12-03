@@ -1,13 +1,15 @@
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::process::Command;
+use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::cache::TtlCache;
 
+use super::process::{Cancellation, Output, ProcessBudget};
+
 const GIT_ENRICH_BUDGET: Duration = Duration::from_millis(1500);
+const MAX_GIT_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const EMPTY_TREE_SHA: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -27,29 +29,59 @@ struct GitDirs {
     common_dir: PathBuf,
 }
 
+pub(super) struct GitFields {
+    pub branch: bool,
+    pub diff: bool,
+}
+
 pub fn query_git_info(
     cwd: &Path,
     cache: &TtlCache,
     ttl_secs: u64,
     now_unix: i64,
 ) -> Option<GitInfo> {
-    if !cwd.exists() {
+    query_git_fields(
+        cwd,
+        cache,
+        ttl_secs,
+        now_unix,
+        GitFields {
+            branch: true,
+            diff: true,
+        },
+        &Cancellation::default(),
+    )
+}
+
+pub(super) fn query_git_fields(
+    cwd: &Path,
+    cache: &TtlCache,
+    ttl_secs: u64,
+    now_unix: i64,
+    fields: GitFields,
+    cancellation: &Cancellation,
+) -> Option<GitInfo> {
+    if cancellation.is_cancelled() || !cwd.exists() {
         return None;
     }
 
     let resolved_cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
     let dirs = find_git_dirs(&resolved_cwd)?;
     let fingerprint = build_fingerprint(&dirs);
-    let cache_key = resolved_cwd.to_string_lossy().into_owned();
-
+    let cache_key = format!(
+        "{}|{}|{}",
+        resolved_cwd.to_string_lossy(),
+        fields.branch,
+        fields.diff
+    );
     if let Some(cached) = cache.get::<GitInfo>("git", &cache_key, &fingerprint, ttl_secs, now_unix)
     {
         return Some(cached);
     }
 
-    let deadline = Instant::now() + GIT_ENRICH_BUDGET;
-    let info = collect_git_info(&resolved_cwd, &dirs, deadline)?;
-    if ttl_secs > 0 {
+    let budget = ProcessBudget::new(GIT_ENRICH_BUDGET, cancellation);
+    let info = collect_git_info(&resolved_cwd, &dirs, &budget, fields)?;
+    if ttl_secs > 0 && !budget.expired() {
         cache.put("git", &cache_key, &fingerprint, now_unix, &info);
     }
     Some(info)
@@ -187,110 +219,95 @@ fn file_meta_sig(path: &Path) -> String {
     format!("{len}:{mtime}")
 }
 
-fn run_git(cwd: &Path, args: &[&str], deadline: Instant) -> Option<String> {
-    if Instant::now() >= deadline {
-        return None;
-    }
+fn run_git(cwd: &Path, args: &[&str], budget: &ProcessBudget<'_>) -> Option<String> {
+    git_text(git_output(cwd, args, budget))
+}
 
-    let mut child = Command::new("git")
+fn git_output(cwd: &Path, args: &[&str], budget: &ProcessBudget<'_>) -> Output {
+    let mut command = Command::new("git");
+    command
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
         .arg("-C")
         .arg(cwd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
-
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = reader.join();
-                    return None;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = reader.join();
-                return None;
-            }
-        }
-    };
-
-    let bytes = reader.join().ok()?;
-    if !status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&bytes).trim().to_string())
+        .args(args);
+    budget.run(&mut command, MAX_GIT_OUTPUT_BYTES + 1)
 }
 
-fn collect_git_info(cwd: &Path, dirs: &GitDirs, deadline: Instant) -> Option<GitInfo> {
-    let top_raw = run_git(cwd, &["rev-parse", "--show-toplevel"], deadline)?;
+fn git_text(output: Output) -> Option<String> {
+    match output {
+        Output::Success(bytes) if bytes.len() <= MAX_GIT_OUTPUT_BYTES => {
+            Some(String::from_utf8_lossy(&bytes).trim().to_owned())
+        }
+        _ => None,
+    }
+}
+
+fn collect_git_info(
+    cwd: &Path,
+    dirs: &GitDirs,
+    budget: &ProcessBudget<'_>,
+    fields: GitFields,
+) -> Option<GitInfo> {
+    let top_raw = run_git(cwd, &["rev-parse", "--show-toplevel"], budget)?;
     if top_raw.is_empty() {
         return None;
     }
     let top = PathBuf::from(&top_raw);
     let (repo_name, worktree_name) = derive_repo_and_worktree(&top, dirs);
 
-    let branch = match run_git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"], deadline) {
-        Some(b) if b == "HEAD" => run_git(cwd, &["rev-parse", "--short", "HEAD"], deadline)
+    let mut info = GitInfo {
+        repo_name,
+        worktree_name,
+        ..GitInfo::default()
+    };
+    if fields.branch {
+        collect_git_branch(cwd, budget, &mut info);
+    }
+    if fields.diff {
+        collect_git_diff(cwd, budget, &mut info);
+    }
+    Some(info)
+}
+
+fn collect_git_branch(cwd: &Path, budget: &ProcessBudget<'_>, info: &mut GitInfo) {
+    info.branch = match run_git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"], budget) {
+        Some(b) if b == "HEAD" => run_git(cwd, &["rev-parse", "--short", "HEAD"], budget)
             .map(|sha| format!("@{sha}"))
             .or(Some(b)),
         Some(b) if !b.is_empty() => Some(b),
-        _ => run_git(cwd, &["symbolic-ref", "--short", "HEAD"], deadline).filter(|s| !s.is_empty()),
+        _ => run_git(cwd, &["symbolic-ref", "--short", "HEAD"], budget).filter(|s| !s.is_empty()),
     };
 
-    let (ahead, behind) = run_git(
+    (info.ahead, info.behind) = run_git(
         cwd,
         &["rev-list", "--left-right", "--count", "@{u}...HEAD"],
-        deadline,
+        budget,
     )
     .and_then(|out| parse_ahead_behind(&out))
     .unwrap_or((0, 0));
+}
 
-    let numstat = run_git(cwd, &["diff", "--numstat", "HEAD"], deadline)
-        .or_else(|| run_git(cwd, &["diff", "--numstat", EMPTY_TREE_SHA], deadline))
-        .unwrap_or_default();
-    let (insertions, deletions) = parse_numstat(&numstat);
-
-    let dirty = if insertions > 0 || deletions > 0 {
+fn collect_git_diff(cwd: &Path, budget: &ProcessBudget<'_>, info: &mut GitInfo) {
+    let output = match git_output(cwd, &["diff", "--numstat", "HEAD"], budget) {
+        Output::Failed => git_output(cwd, &["diff", "--numstat", EMPTY_TREE_SHA], budget),
+        output => output,
+    };
+    if let Some(numstat) = git_text(output) {
+        (info.insertions, info.deletions) = parse_numstat(&numstat);
+    }
+    info.dirty = if info.insertions > 0 || info.deletions > 0 {
         true
     } else {
         run_git(
             cwd,
             &["status", "--porcelain", "--untracked-files=normal"],
-            deadline,
+            budget,
         )
         .is_some_and(|s| !s.is_empty())
     };
-
-    Some(GitInfo {
-        branch,
-        ahead,
-        behind,
-        insertions,
-        deletions,
-        dirty,
-        repo_name,
-        worktree_name,
-    })
 }
 
 fn derive_repo_and_worktree(top: &Path, dirs: &GitDirs) -> (String, Option<String>) {
