@@ -10,6 +10,8 @@ use crate::config::{Config, CustomWidgetConfig};
 use crate::env::RuntimeEnv;
 use crate::widgets::is_builtin_widget;
 
+use super::terminate_process_tree;
+
 const MAX_CUSTOM_STDOUT_BYTES: usize = 4096;
 
 enum ExecOutcome {
@@ -166,24 +168,6 @@ fn sanitize_first_line(raw: &str) -> Option<String> {
         }
     }
     None
-}
-
-fn terminate_process_tree(child: &mut std::process::Child) {
-    #[cfg(unix)]
-    {
-        let pid = child.id();
-        if pid > 1 {
-            let pgid = format!("-{pid}");
-            let _ = Command::new("kill")
-                .args(["-s", "KILL", "--", &pgid])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 fn run_shell_command(

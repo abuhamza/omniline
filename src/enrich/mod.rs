@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::cache::TtlCache;
 use crate::config::Config;
 use crate::enrich::custom::collect_custom_outputs;
-use crate::enrich::git::{GitInfo, query_git_info};
+use crate::enrich::git::{GitFields, GitInfo, query_git_fields};
 use crate::enrich::transcript::read_transcript_start_unix;
 use crate::env::RuntimeEnv;
 use crate::model::SessionSnapshot;
@@ -47,17 +47,19 @@ pub fn enrich_workspace(
 
     let home_dir = env.home_dir();
 
-    let needs_git = config.lines.iter().flatten().any(|w| match w.as_str() {
-        "git_branch" => !config.widgets.git_branch.disabled,
-        "git_diff" => !config.widgets.git_diff.disabled,
-        "repo" => !config.widgets.repo.disabled,
-        "worktree" => !config.widgets.worktree.disabled,
-        _ => false,
-    });
+    let active = |name| config.lines.iter().flatten().any(|widget| widget == name);
+    let fields = GitFields {
+        branch: !config.widgets.git_branch.disabled && active("git_branch"),
+        diff: !config.widgets.git_diff.disabled && active("git_diff"),
+    };
+    let needs_git = fields.branch
+        || fields.diff
+        || (!config.widgets.repo.disabled && active("repo"))
+        || (!config.widgets.worktree.disabled && active("worktree"));
 
     let git = if needs_git && let Some(dir) = cwd.as_deref() {
         let cache = TtlCache::new(env.cache_dir());
-        query_git_info(dir, &cache, config.git_cache_ttl_seconds, now_unix)
+        query_git_fields(dir, &cache, config.git_cache_ttl_seconds, now_unix, fields)
     } else {
         None
     };
@@ -83,4 +85,24 @@ pub fn enrich_workspace(
         transcript_start_unix,
         custom_outputs,
     }
+}
+
+fn terminate_process_tree(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        use std::process::{Command, Stdio};
+
+        let pid = child.id();
+        if pid > 1 {
+            let pgid = format!("-{pid}");
+            let _ = Command::new("kill")
+                .args(["-s", "KILL", "--", &pgid])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }

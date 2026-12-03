@@ -1,3 +1,5 @@
+mod background;
+
 use std::io::{BufRead, Write};
 use std::path::Path;
 
@@ -11,6 +13,8 @@ use crate::model::{CliKind, SessionSnapshot};
 use crate::render::render_snapshot;
 use crate::theme::ColorDepth;
 use crate::time_util::system_time_to_unix;
+
+use background::Background;
 
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
 const STATUSLINE_RESOURCE_URI: &str = "ui://omniline/statusline";
@@ -39,11 +43,25 @@ enum BoundedLine {
 }
 
 pub fn serve_codex<R: BufRead, W: Write, E: Write>(
+    stdin: R,
+    stdout: &mut W,
+    stderr: &mut E,
+    config_path: Option<&Path>,
+    env: &dyn RuntimeEnv,
+) -> i32 {
+    std::thread::scope(|scope| {
+        let mut background = Background::start(scope, config_path, env);
+        serve_messages(stdin, stdout, stderr, config_path, env, &mut background)
+    })
+}
+
+fn serve_messages<R: BufRead, W: Write, E: Write>(
     mut stdin: R,
     stdout: &mut W,
     stderr: &mut E,
     config_path: Option<&Path>,
     env: &dyn RuntimeEnv,
+    background: &mut Background,
 ) -> i32 {
     loop {
         match read_frame(&mut stdin) {
@@ -60,7 +78,7 @@ pub fn serve_codex<R: BufRead, W: Write, E: Write>(
                 return 0;
             }
             ReadFrameResult::Message(raw, framing) => {
-                if let Some(resp) = handle_message(&raw, config_path, stderr, env)
+                if let Some(resp) = handle_message(&raw, config_path, stderr, env, background)
                     && write_frame(stdout, &resp, framing).is_err()
                 {
                     return 0;
@@ -220,6 +238,7 @@ fn handle_message<E: Write>(
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
+    background: &mut Background,
 ) -> Option<Value> {
     let value: Value = match serde_json::from_str(raw) {
         Ok(v) => v,
@@ -337,7 +356,9 @@ fn handle_message<E: Write>(
             }),
         ),
         "resources/templates/list" => jsonrpc_result(req_id, json!({"resourceTemplates": []})),
-        "resources/read" => handle_resource_read(req_id, params, config_path, stderr, env),
+        "resources/read" => {
+            handle_resource_read(req_id, params, config_path, stderr, env, background)
+        }
         "tools/call" => handle_tool_call(req_id, params, config_path, stderr, env),
         _ => jsonrpc_error(req_id, -32601, &format!("method not found: {method}")),
     };
@@ -345,13 +366,12 @@ fn handle_message<E: Write>(
     Some(resp)
 }
 
-fn render_codex_snapshot<E: Write>(
-    snapshot: &SessionSnapshot,
+fn load_codex_config<E: Write>(
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
     plain_text: bool,
-) -> String {
+) -> Config {
     let base_config = match load_config(config_path, env) {
         Ok(cfg) => cfg,
         Err(msg) => {
@@ -370,6 +390,17 @@ fn render_codex_snapshot<E: Write>(
     if plain_text {
         effective_config.color_depth = ColorDepth::None;
     }
+    effective_config
+}
+
+fn render_codex_snapshot<E: Write>(
+    snapshot: &SessionSnapshot,
+    config_path: Option<&Path>,
+    stderr: &mut E,
+    env: &dyn RuntimeEnv,
+    plain_text: bool,
+) -> String {
+    let effective_config = load_codex_config(config_path, stderr, env, plain_text);
     let now_unix = system_time_to_unix(env.now());
     let workspace = enrich_workspace(snapshot, &effective_config, env, now_unix);
     render_snapshot(snapshot, &workspace, &effective_config, env, now_unix)
@@ -381,6 +412,7 @@ fn handle_resource_read<E: Write>(
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
+    background: &mut Background,
 ) -> Value {
     let Some(params) = params else {
         return jsonrpc_error(req_id, -32602, "missing params for resources/read");
@@ -394,11 +426,11 @@ fn handle_resource_read<E: Write>(
 
     let empty = Map::new();
     let metadata = params.get("_meta").and_then(Value::as_object);
-    let snapshot = match metadata
+    let rendered = match metadata
         .and_then(|m| m.get("com.openai/codex-statusline-state"))
         .and_then(Value::as_object)
     {
-        Some(state) => codex::parse_statusline_state(state, env),
+        Some(state) => background.render(state, stderr, env),
         None => {
             let args = metadata
                 .and_then(|m| {
@@ -409,11 +441,11 @@ fn handle_resource_read<E: Write>(
                 .or_else(|| params.get("arguments"))
                 .and_then(Value::as_object)
                 .unwrap_or(&empty);
-            codex::parse(args, Some(env))
+            let snapshot = codex::parse(args, Some(env));
+            render_codex_snapshot(&snapshot, config_path, stderr, env, true)
         }
     };
 
-    let rendered = render_codex_snapshot(&snapshot, config_path, stderr, env, true);
     let mut footer = rendered.lines().collect::<Vec<_>>().join(" · ");
     footer.truncate(footer.floor_char_boundary(MAX_STATUSLINE_TEXT_BYTES));
 

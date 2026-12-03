@@ -1,5 +1,10 @@
 mod common;
 
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
 use common::{TestEnv, run_cli, strip_ansi};
 use serde_json::{Value, json};
 
@@ -9,6 +14,75 @@ fn parse_ndjson(output: &str) -> Vec<Value> {
         .filter(|l| !l.trim().is_empty())
         .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("invalid json line {l:?}: {e}")))
         .collect()
+}
+
+struct LiveMcp {
+    child: Child,
+    input: ChildStdin,
+    replies: Receiver<Value>,
+}
+
+impl LiveMcp {
+    fn start(env: &TestEnv) -> Self {
+        let home = env.root.path().join("home");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_omniline"))
+            .args(["mcp", "codex"])
+            .env("CODEX_HOME", home.join(".codex"))
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_CACHE_HOME", home.join(".cache"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start Omniline");
+        let input = child.stdin.take().expect("stdin pipe");
+        let output = child.stdout.take().expect("stdout pipe");
+        let (sender, replies) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(output).lines() {
+                let line = line.expect("MCP response line");
+                if sender
+                    .send(serde_json::from_str(&line).expect("JSON response"))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            input,
+            replies,
+        }
+    }
+
+    fn request(&mut self, request: &Value) -> Value {
+        writeln!(self.input, "{request}").expect("send MCP request");
+        self.replies
+            .recv_timeout(Duration::from_millis(800))
+            .expect("MCP request must reply within the Codex deadline")
+    }
+
+    fn wait_for_footer(&mut self, request: &Value, expected: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let reply = self.request(request);
+            let text = reply["result"]["contents"][0]["text"]
+                .as_str()
+                .expect("resource text");
+            if text.contains(expected) {
+                return reply;
+            }
+            assert!(Instant::now() < deadline, "missing {expected} in {text}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+impl Drop for LiveMcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 #[test]
@@ -268,16 +342,13 @@ lines = [
         }),
         json!({}), // invalid JSON-RPC envelope -> must reply with -32600, not silently drop
     ];
-    let stdin_stream = requests
-        .iter()
-        .map(Value::to_string)
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n";
-
-    let res = run_cli(&["mcp", "codex"], &stdin_stream, &env);
-    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
-    let responses = parse_ndjson(&res.stdout);
+    let mut mcp = LiveMcp::start(&env);
+    let responses = [
+        mcp.request(&requests[0]),
+        mcp.request(&requests[1]),
+        mcp.wait_for_footer(&requests[2], "gpt-5.3-codex"),
+        mcp.request(&requests[3]),
+    ];
     assert_eq!(responses.len(), 4, "got: {responses:?}");
 
     assert_eq!(
@@ -310,4 +381,60 @@ lines = [
         "expected primary bucket with window_minutes=10080 classified as wk: {plain}"
     );
     assert_eq!(responses[3]["error"]["code"], -32600);
+}
+
+#[cfg(unix)]
+#[test]
+fn live_codex_footer_stays_responsive_during_slow_widget_refresh() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [["model", "custom.workspace"]]
+
+[custom.workspace]
+command = 'sleep 1.3; printf "widget-%s" "${PWD##*/}"'
+ttl_seconds = 0
+timeout_ms = 2500
+"#,
+    );
+    let first = env.root.path().join("first");
+    let second = env.root.path().join("second");
+    std::fs::create_dir(&first).expect("first workspace");
+    std::fs::create_dir(&second).expect("second workspace");
+    let request = |cwd: &std::path::Path, model: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": { "com.openai/codex-statusline-state": {
+                    "thread": { "id": "test-thread", "model": { "id": model },
+                                "workspace": { "cwd": cwd } }
+                }}
+            }
+        })
+    };
+    let mut mcp = LiveMcp::start(&env);
+    let initial = mcp.request(&request(&first, "initial-model"));
+    let initial_text = initial["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(initial_text.contains("initial-model"));
+    assert!(!initial_text.contains("widget-first"));
+
+    let updated = mcp.wait_for_footer(&request(&first, "updated-model"), "widget-first");
+    assert!(
+        updated["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("updated-model")
+    );
+
+    let other = mcp.request(&request(&second, "other-model"));
+    assert!(
+        !other["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("widget-first")
+    );
+    mcp.wait_for_footer(&request(&second, "other-model"), "widget-second");
 }

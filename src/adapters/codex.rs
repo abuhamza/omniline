@@ -17,15 +17,37 @@ const MAX_SESSION_TAIL_BYTES: u64 = 512 * 1024;
 const MAX_SESSION_SCAN_ENTRIES: usize = 10_000;
 
 #[derive(Default)]
-struct LocalCodexSession {
+pub(crate) struct LocalCodexSession {
     model_id: Option<String>,
-    cwd: Option<String>,
+    pub(crate) cwd: Option<String>,
     session_start_unix: Option<i64>,
     context: Option<ContextWindow>,
     quotas: Vec<QuotaBucket>,
 }
 
 pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) -> SessionSnapshot {
+    let local = load_statusline_session(
+        state.get("thread").and_then(|thread| thread["id"].as_str()),
+        env,
+    );
+    parse_statusline_snapshot(state, &local)
+}
+
+pub(crate) fn load_statusline_session(
+    thread_id: Option<&str>,
+    env: &dyn RuntimeEnv,
+) -> LocalCodexSession {
+    load_local_session(
+        None,
+        thread_id.map(str::trim).filter(|id| !id.is_empty()),
+        Some(env),
+    )
+}
+
+pub(crate) fn parse_statusline_snapshot(
+    state: &Map<String, Value>,
+    local: &LocalCodexSession,
+) -> SessionSnapshot {
     let thread = state.get("thread").unwrap_or(&Value::Null);
     let model = &thread["model"];
     let usage = &thread["usage"];
@@ -58,7 +80,7 @@ pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) 
             "secondary": limit["secondary_limit"]
         }))
     });
-    let mut snapshot = parse(args.as_object().expect("object literal"), Some(env));
+    let mut snapshot = parse_with_local(args.as_object().expect("object literal"), local, None);
     if context["context_window_size"].is_number()
         || context["used_percentage"].is_number()
         || context["used_tokens"].is_number()
@@ -113,7 +135,14 @@ pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionS
     );
 
     let local = load_local_session(explicit_session_path.as_deref(), session_id.as_deref(), env);
+    parse_with_local(obj, &local, explicit_session_path)
+}
 
+fn parse_with_local(
+    obj: &Map<String, Value>,
+    local: &LocalCodexSession,
+    transcript_path: Option<String>,
+) -> SessionSnapshot {
     let top_effort = get_str_any(
         obj,
         &["reasoning_effort", "reasoningEffort", "effort", "reasoning"],
@@ -137,17 +166,17 @@ pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionS
     });
 
     if model.is_none()
-        && let Some(local_model) = local.model_id
+        && let Some(local_model) = &local.model_id
     {
         model = Some(ModelInfo {
-            id: Some(local_model),
+            id: Some(local_model.clone()),
             display_name: None,
             effort: top_effort,
         });
     }
 
-    let cwd_fallback =
-        get_str_any(obj, &["cwd", "working_directory", "workingDirectory"]).or(local.cwd);
+    let cwd_fallback = get_str_any(obj, &["cwd", "working_directory", "workingDirectory"])
+        .or_else(|| local.cwd.clone());
     let workspace = match get_obj_any(obj, &["workspace"]) {
         Some(ws) => WorkspacePaths {
             cwd: get_str_any(ws, &["current_dir", "currentDir", "cwd"]).or(cwd_fallback),
@@ -159,11 +188,11 @@ pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionS
         },
     };
 
-    let context = parse_context_from_args(obj).or(local.context);
+    let context = parse_context_from_args(obj).or_else(|| local.context.clone());
 
     let mut quotas = parse_codex_rate_limits(obj);
     if quotas.is_empty() {
-        quotas = local.quotas;
+        quotas.clone_from(&local.quotas);
     }
 
     let session_duration_ms = get_u64_any(obj, &["session_duration_ms", "sessionDurationMs"]);
@@ -196,7 +225,7 @@ pub fn parse(obj: &Map<String, Value>, env: Option<&dyn RuntimeEnv>) -> SessionS
         sandbox_enabled,
         terminal_width,
         version: get_str_any(obj, &["version", "codex_version"]),
-        transcript_path: explicit_session_path,
+        transcript_path,
     }
 }
 
