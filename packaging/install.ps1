@@ -56,6 +56,7 @@
 
     $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("omniline-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+    $stagedExe = $null
 
     try {
         $zipPath = Join-Path $tmpDir $archive
@@ -98,10 +99,32 @@
         }
 
         New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+        Get-ChildItem -LiteralPath $installDir -Filter 'omniline.exe.*.old' -File -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+
         $destExe = Join-Path $installDir 'omniline.exe'
         $stagedExe = Join-Path $installDir (".omniline-" + [Guid]::NewGuid().ToString('N') + '.exe')
         Copy-Item -LiteralPath $extractedExe -Destination $stagedExe -Force
-        Move-Item -LiteralPath $stagedExe -Destination $destExe -Force
+
+        $backupExe = $null
+        if (Test-Path -LiteralPath $destExe -PathType Leaf) {
+            $backupExe = Join-Path $installDir ("omniline.exe." + [Guid]::NewGuid().ToString('N') + '.old')
+            Move-Item -LiteralPath $destExe -Destination $backupExe -Force
+        }
+
+        try {
+            Move-Item -LiteralPath $stagedExe -Destination $destExe -Force
+            $stagedExe = $null
+        } catch {
+            if ($null -ne $backupExe -and (Test-Path -LiteralPath $backupExe -PathType Leaf) -and -not (Test-Path -LiteralPath $destExe)) {
+                Move-Item -LiteralPath $backupExe -Destination $destExe -Force -ErrorAction SilentlyContinue
+            }
+            throw
+        }
+
+        if ($null -ne $backupExe) {
+            Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+        }
 
         $registerCompletions = Join-Path $extractDir 'completions/register-completions.ps1'
         if (Test-Path -LiteralPath $registerCompletions) {
@@ -150,6 +173,9 @@
             Write-Output "Added $installDir to your user Path."
         }
     } finally {
+        if ($null -ne $stagedExe -and (Test-Path -LiteralPath $stagedExe)) {
+            Remove-Item -LiteralPath $stagedExe -Force -ErrorAction SilentlyContinue
+        }
         if (Test-Path -LiteralPath $tmpDir) {
             Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
         }
