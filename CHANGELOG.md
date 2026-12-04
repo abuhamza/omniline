@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/abuhamza/omniline/compare/v0.2.1...v0.3.0) (2026-12-04)
+
+
+### Features
+
+* improve statusline installation and Codex rendering ([#30](https://github.com/abuhamza/omniline/issues/30)) ([aea829f](https://github.com/abuhamza/omniline/commit/aea829ffa1e4b3c00d3da1004c58d2adf8e8bcf2))
+
 ## [0.2.1](https://github.com/abuhamza/omniline/compare/v0.2.0...v0.2.1) (2026-12-03)
 
 
