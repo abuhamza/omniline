@@ -265,6 +265,7 @@ cat > "$out_dir/omniline.json" <<EOF
     }
   },
   "bin": "omniline.exe",
+  "post_install": "if (Test-Path -LiteralPath (Join-Path \$dir 'completions/register-completions.ps1')) { & (Join-Path \$dir 'completions/register-completions.ps1') (Join-Path \$dir 'completions/omniline.ps1') }",
   "checkver": "github",
   "autoupdate": {
     "architecture": {

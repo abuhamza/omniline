@@ -18,12 +18,6 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Print a shell script that completes Omniline commands and options
-    Completions {
-        /// Shell to generate completions for
-        #[arg(value_enum)]
-        shell: clap_complete::Shell,
-    },
     /// Render statusline from stdin JSON payload
     Render {
         /// Explicitly select the source CLI adapter

@@ -13,6 +13,62 @@ fetch() {
     curl --proto '=https' --proto-redir '=https' -fsSL "$@"
 }
 
+shell_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+add_profile_loader() {
+    if [ -f "$1" ] && grep -Fxq "$2" "$1"; then
+        return
+    fi
+    mkdir -p -- "$(dirname -- "$1")"
+    printf '\n%s\n%s\n' "$2" "$3" >> "$1"
+}
+
+install_completions() {
+    # Older pinned releases predate the completion files.
+    if ! tar -tzf "$tmp_dir/$archive" | grep -Fx 'completions/omniline' >/dev/null; then
+        return
+    fi
+    tar -xzf "$tmp_dir/$archive" -C "$tmp_dir" \
+        completions/omniline completions/_omniline completions/omniline.fish
+
+    data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
+    bash_dir=${BASH_COMPLETION_USER_DIR:-"$data_dir/bash-completion"}/completions
+    zsh_dir=$data_dir/omniline/completions
+    fish_dir=$data_dir/fish/vendor_completions.d
+    mkdir -p -- "$bash_dir" "$zsh_dir" "$fish_dir"
+    install -m 644 "$tmp_dir/completions/omniline" "$bash_dir/omniline"
+    install -m 644 "$tmp_dir/completions/_omniline" "$zsh_dir/_omniline"
+    install -m 644 "$tmp_dir/completions/omniline.fish" "$fish_dir/omniline.fish"
+
+    if command -v bash >/dev/null 2>&1; then
+        bash_script=$(shell_quote "$bash_dir/omniline")
+        bash_loader="if [ -n \"\${BASH_VERSION:-}\" ] && [ -r $bash_script ]; then . $bash_script; fi"
+        add_profile_loader "$HOME/.bashrc" '# Omniline Bash completion' "$bash_loader"
+        # A Bash login shell reads only the first available login profile.
+        bash_profile=$HOME/.bash_profile
+        for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+            if [ -f "$profile" ]; then
+                bash_profile=$profile
+                break
+            fi
+        done
+        add_profile_loader "$bash_profile" '# Omniline Bash completion' "$bash_loader"
+    fi
+    if command -v zsh >/dev/null 2>&1; then
+        zsh_script=$(shell_quote "$zsh_dir/_omniline")
+        zsh_loader="if [ -r $zsh_script ]; then
+    if ! whence compdef >/dev/null 2>&1; then
+        autoload -Uz compinit
+        compinit
+    fi
+    . $zsh_script
+fi"
+        add_profile_loader "${ZDOTDIR:-"$HOME"}/.zshrc" '# Omniline Zsh completion' "$zsh_loader"
+    fi
+}
+
 [ "$#" -le 1 ] || fail "usage: install.sh [vX.Y.Z]"
 
 os=$(uname -s)
@@ -67,6 +123,7 @@ mkdir -p -- "$install_dir"
 staged_binary=$(mktemp "$install_dir/.omniline.XXXXXX")
 install -m 755 "$tmp_dir/omniline" "$staged_binary"
 mv -f -- "$staged_binary" "$install_dir/omniline"
+install_completions
 
 printf 'Installed %s in %s\n' "$version" "$install_dir"
 case ":$PATH:" in
@@ -77,8 +134,7 @@ case ":$PATH:" in
             printf '%s\n' "  export PATH=\"\$HOME/.local/bin:\$PATH\""
         else
             path_entry=$(cd -- "$install_dir" && pwd -P)
-            path_entry=$(printf '%s' "$path_entry" | sed "s/'/'\\\\''/g")
-            printf "  export PATH='%s':\"\$PATH\"\n" "$path_entry"
+            printf "  export PATH=%s:\"\$PATH\"\n" "$(shell_quote "$path_entry")"
         fi
         ;;
 esac

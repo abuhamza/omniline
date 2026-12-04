@@ -90,21 +90,9 @@ The Codex footer uses Codex theme colors and follows your configured rows within
 
 ## Shell tab completion
 
-Homebrew, APT, and DNF install completion scripts for Bash, Zsh, and Fish. To load completions in the current shell after any installation, use the matching command.
+Homebrew, APT, DNF, and the macOS and Linux shell installer set up Tab completion for Bash, Zsh, and Fish. The PowerShell installer and Scoop set it up for PowerShell. Type `omniline install --cli co` and press Tab to complete `codex` in Bash, Zsh, or Fish.
 
-```bash
-# Bash
-source <(omniline completions bash)
-
-# Zsh, after compinit has run
-source <(omniline completions zsh)
-```
-
-```fish
-omniline completions fish | source
-```
-
-For manual installs, add the matching line to your shell startup file to load it automatically. Type `omniline install --cli co` and press Tab to complete `codex`. Run `omniline completions --help` for the supported shells.
+Open a new shell if your current session has already loaded its completion configuration. Package-manager installs use the shell's standard completion directories. The one-line installers add a small loader to the applicable shell startup files when needed. Release archives also include the scripts in `completions/` for manual installs.
 
 ## Customize
 
