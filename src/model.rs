@@ -10,6 +10,7 @@ pub enum CliKind {
     Claude,
     Gemini,
     Codex,
+    Cursor,
 }
 
 impl fmt::Display for CliKind {
@@ -19,6 +20,7 @@ impl fmt::Display for CliKind {
             Self::Claude => write!(f, "claude"),
             Self::Gemini => write!(f, "gemini"),
             Self::Codex => write!(f, "codex"),
+            Self::Cursor => write!(f, "cursor"),
         }
     }
 }

@@ -4,6 +4,7 @@ use common::{TestEnv, run_cli, strip_ansi};
 
 const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
 const CLAUDE_FIXTURE: &str = include_str!("fixtures/claude-payload-sample.json");
+const CURSOR_FIXTURE: &str = include_str!("fixtures/cursor-payload-sample.json");
 const GEMINI_CAMEL_FIXTURE: &str = include_str!("fixtures/gemini-payload-camel.json");
 const GEMINI_SNAKE_FIXTURE: &str = include_str!("fixtures/gemini-payload-snake.json");
 
@@ -135,7 +136,55 @@ lines = [
 }
 
 #[test]
-fn auto_detection_identifies_agy_claude_gemini_and_falls_back_on_unknown_schema() {
+fn cursor_adapter_renders_context_and_uses_the_host_width_without_showing_token_totals() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [["model"]]
+
+[overrides.cursor]
+lines = [["cli", "model", "mode", "context_bar", "tokens", "cost", "quota"]]
+"#,
+    );
+
+    let res = run_cli(&["render", "--cli", "cursor"], CURSOR_FIXTURE, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "[cursor] | Claude Opus 4.7 (Thinking) | auto-run | Context: [██████░░░░░░░░░░] 69.0k/200.0k (34%)"
+    );
+
+    let narrow = CURSOR_FIXTURE.replace("120", "27");
+    let rendered = run_cli(&["render", "--cli", "cursor"], &narrow, &env);
+    let plain = strip_ansi(&rendered.stdout);
+    assert!(plain.contains("Claude Opus 4.7"), "{plain}");
+    assert!(
+        unicode_width::UnicodeWidthStr::width(plain.trim_end()) <= 27,
+        "{plain}"
+    );
+    let wide = run_cli(
+        &["render", "--cli", "cursor", "--width", "120"],
+        &narrow,
+        &env,
+    );
+    assert_eq!(res.stdout, wide.stdout);
+}
+
+#[test]
+fn cursor_adapter_handles_an_unstarted_context_window() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["model", "context_bar", "mode", "tokens"]]"#);
+    let payload = r#"{"model":{"id":"auto"},"autorun":false,"context_window":{
+        "context_window_size":null,"used_percentage":null,"total_input_tokens":null,
+        "total_output_tokens":null,"current_usage":null
+    }}"#;
+    let res = run_cli(&["render", "--cli", "cursor"], payload, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(strip_ansi(&res.stdout).trim(), "auto");
+}
+
+#[test]
+fn auto_detection_prefers_cli_payload_shape_over_model_name_and_falls_back_on_unknown_schema() {
     let env = TestEnv::new();
     env.write_config(r#"lines = [["cli", "model", "cost"]]"#);
 
@@ -158,6 +207,13 @@ fn auto_detection_identifies_agy_claude_gemini_and_falls_back_on_unknown_schema(
     assert_eq!(
         strip_ansi(&r_gemini.stdout).trim(),
         "[gemini] | Gemini 2.5 Pro (medium)"
+    );
+
+    let r_cursor = run_cli(&["render"], CURSOR_FIXTURE, &env);
+    assert_eq!(r_cursor.code, 0);
+    assert_eq!(
+        strip_ansi(&r_cursor.stdout).trim(),
+        "[cursor] | Claude Opus 4.7 (Thinking)"
     );
 
     let unknown = r#"{"model": {"display_name": "Custom Agent"}}"#;

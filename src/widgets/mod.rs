@@ -286,6 +286,7 @@ fn render_cli(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSeg
         CliKind::Claude => ColorToken::Magenta,
         CliKind::Gemini => ColorToken::Blue,
         CliKind::Codex => ColorToken::Green,
+        CliKind::Cursor => ColorToken::White,
     };
     let color = resolve_color(cfg.color.as_deref(), default_color);
     Some(RenderedSegment::single(format!("[{kind}]"), color, 85))
@@ -661,7 +662,8 @@ fn render_tokens(
     icons: &Icons,
 ) -> Option<RenderedSegment> {
     let cfg = &config.widgets.tokens;
-    if cfg.disabled {
+    // Cursor's statusline payload has no cumulative input token count.
+    if cfg.disabled || snapshot.cli == Some(CliKind::Cursor) {
         return None;
     }
     let ctx = snapshot.context.as_ref()?;

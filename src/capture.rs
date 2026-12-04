@@ -24,6 +24,7 @@ const SENSITIVE_KEYS: &[&str] = &[
     "conversationId",
     "session_id",
     "sessionId",
+    "session_name",
     "thread_id",
     "threadId",
 ];
@@ -189,6 +190,12 @@ fn collect_path_candidates(
                 push_path(p);
             }
         }
+    }
+
+    if let Some(worktree) = obj.get("worktree").and_then(Value::as_object)
+        && let Some(path) = worktree.get("path").and_then(Value::as_str)
+    {
+        push_path(path);
     }
 }
 

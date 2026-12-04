@@ -1,6 +1,7 @@
 pub mod agy;
 pub mod claude;
 pub mod codex;
+pub mod cursor;
 pub mod gemini;
 
 use serde_json::{Map, Value};
@@ -45,6 +46,7 @@ pub fn parse_payload(
         Some(CliKind::Claude) => claude::parse(obj),
         Some(CliKind::Gemini) => gemini::parse(obj),
         Some(CliKind::Codex) => codex::parse(obj, env),
+        Some(CliKind::Cursor) => cursor::parse(obj),
         None => {
             let mut generic = gemini::parse(obj);
             generic.cli = None;
@@ -90,6 +92,10 @@ fn detect_cli(obj: &Map<String, Value>) -> Option<CliKind> {
         || obj.contains_key("transcriptPath")
     {
         return Some(CliKind::Gemini);
+    }
+
+    if obj.contains_key("render_width_chars") && get_bool(obj, "autorun").is_some() {
+        return Some(CliKind::Cursor);
     }
 
     if let Some(model_hint) = extract_model_hint(obj) {

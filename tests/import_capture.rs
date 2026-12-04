@@ -1,5 +1,30 @@
 mod common;
 
+#[test]
+fn capture_cursor_redacts_session_and_worktree_details() {
+    let env = TestEnv::new();
+    let path = env.root.path().join("captured.json");
+    let res = common::run_cli(
+        &[
+            "capture",
+            "--cli",
+            "cursor",
+            "--output",
+            path.to_str().unwrap(),
+        ],
+        include_str!("fixtures/cursor-payload-sample.json"),
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains("Private session title"));
+    assert!(!saved.contains("example-session"));
+    assert!(!saved.contains("feature-example"));
+    let json: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(json["model"]["display_name"], "Claude Opus 4.7");
+    assert_eq!(json["render_width_chars"], 120);
+}
+
 use common::{TestEnv, run_cli, strip_ansi};
 use omniline::env::RuntimeEnv;
 

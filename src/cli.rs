@@ -9,7 +9,7 @@ use crate::model::CliKind;
 #[command(
     name = "omniline",
     version,
-    about = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI"
+    about = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, Codex CLI, and Cursor Agent"
 )]
 pub struct Cli {
     #[command(subcommand)]

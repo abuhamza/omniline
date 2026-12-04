@@ -44,6 +44,7 @@ pub(super) fn pick(
                 CliKind::Agy => "Antigravity (agy)",
                 CliKind::Claude => "Claude Code",
                 CliKind::Codex => "Codex CLI",
+                CliKind::Cursor => "Cursor Agent",
                 CliKind::Gemini => unreachable!("Gemini has no native statusline hook"),
             };
             draw_line(stdout, &format!("{pointer} [{check}] {label}"), width)?;
