@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/abuhamza/omniline/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Features
+
+* add Cursor Agent statusline support ([#34](https://github.com/abuhamza/omniline/issues/34)) ([506ba64](https://github.com/abuhamza/omniline/commit/506ba6448dc5751dfba85ee9c692902d053cd461))
+
 ## [0.4.0](https://github.com/abuhamza/omniline/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 
