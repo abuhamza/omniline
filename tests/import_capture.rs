@@ -20,9 +20,12 @@ fn capture_cursor_redacts_session_and_worktree_details() {
     assert!(!saved.contains("Private session title"));
     assert!(!saved.contains("example-session"));
     assert!(!saved.contains("feature-example"));
+    assert!(!saved.contains("private-feature-label"));
     let json: serde_json::Value = serde_json::from_str(&saved).unwrap();
     assert_eq!(json["model"]["display_name"], "Claude Opus 4.7");
     assert_eq!(json["render_width_chars"], 120);
+    assert_eq!(json["output_style"]["name"], "default");
+    assert_eq!(json["worktree"]["name"], "<redacted>");
 }
 
 use common::{TestEnv, run_cli, strip_ansi};

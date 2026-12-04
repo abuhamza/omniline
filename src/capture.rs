@@ -98,6 +98,13 @@ pub fn sanitize_payload(raw: &str, env: &dyn RuntimeEnv) -> Result<Value, String
 
     let ctx = build_redact_context(&value, env);
     redact_value(&mut value, None, false, &ctx);
+    if let Some(name) = value
+        .get_mut("worktree")
+        .and_then(|worktree| worktree.get_mut("name"))
+        .filter(|name| !name.is_null())
+    {
+        *name = Value::String("<redacted>".to_string());
+    }
     Ok(value)
 }
 
