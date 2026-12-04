@@ -16,6 +16,7 @@ pub mod render;
 pub mod theme;
 pub mod time_util;
 pub mod tui;
+pub mod update;
 pub mod widgets;
 
 use std::ffi::OsString;
@@ -38,6 +39,7 @@ use crate::presets::{BUILTIN_PRESETS, find_active_custom_commands, load_preset_t
 use crate::preview::{ALL_CLIS, render_preview_for_cli};
 use crate::render::{render_fallback_styled, render_snapshot};
 use crate::time_util::system_time_to_unix;
+use crate::update::run_update;
 
 pub fn run<I, T, R, W, E>(
     args: I,
@@ -363,5 +365,6 @@ where
                 1
             }
         },
+        Command::Update => run_update(stdout, stderr, env),
     }
 }

@@ -1223,7 +1223,7 @@
           </div>
 
           <p class="install-note" id="install-note">
-            Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Re-run to upgrade, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
+            Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Update later with <code>omniline update</code>, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
           </p>
           <span class="sr-only" id="copy-status" aria-live="polite"></span>
         </div>
@@ -1365,6 +1365,7 @@ omniline doctor</code></pre>
       <div class="footer-links">
         <a href="install.sh">install.sh</a>
         <a href="install.ps1">install.ps1</a>
+        <a href="latest.json">latest.json</a>
         <a href="gpg.key">gpg.key</a>
         <a href="omniline.gpg">omniline.gpg</a>
         <a href="omniline.repo">omniline.repo</a>
@@ -1395,7 +1396,7 @@ omniline doctor</code></pre>
         shell: {
           cmd: "curl -fsSL " + PAGES_URL + "/install.sh | sh",
           verification: "SHA-256 checksum",
-          note: "Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Re-run to upgrade, or pin a version with <code>sh -s -- v" + VERSION + "</code>."
+          note: "Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Update later with <code>omniline update</code>, or pin a version with <code>sh -s -- v" + VERSION + "</code>."
         },
         brew: {
           cmd: "brew install abuhamza/tap/omniline",
@@ -1415,7 +1416,7 @@ omniline doctor</code></pre>
         ps: {
           cmd: "powershell -ExecutionPolicy ByPass -c \"irm " + PAGES_URL + "/install.ps1 | iex\"",
           verification: "SHA-256 checksum",
-          note: "Verifies SHA-256 against <code>SHA256SUMS.txt</code>, installs <code>omniline.exe</code> into <code>%USERPROFILE%\\.local\\bin</code>, and updates your user <code>Path</code>."
+          note: "Verifies SHA-256 against <code>SHA256SUMS.txt</code>, installs <code>omniline.exe</code> into <code>%USERPROFILE%\\.local\\bin</code>, and updates your user <code>Path</code>. Update later with <code>omniline update</code>."
         },
         scoop: {
           cmd: "scoop install " + PAGES_URL + "/omniline.json",

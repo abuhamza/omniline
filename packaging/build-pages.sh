@@ -251,6 +251,15 @@ repo_gpgcheck=1
 gpgkey=${pages_url}/gpg.key
 EOF
 
+# Build latest release metadata for `omniline update`
+cat > "$out_dir/latest.json" <<EOF
+{
+  "version": "${latest_version}",
+  "tag": "${latest_tag}",
+  "release_url": "https://github.com/${repo}/releases/tag/${latest_tag}"
+}
+EOF
+
 # Build Scoop manifest for latest release
 cat > "$out_dir/omniline.json" <<EOF
 {
@@ -316,10 +325,15 @@ apt-cache \
 
 python3 -c '
 import json, sys
-data = json.load(open(sys.argv[1]))
-assert data["version"] == sys.argv[2]
-assert data["architecture"]["64bit"]["hash"] == sys.argv[3]
-assert data["bin"] == "omniline.exe"
-' "$abs_out/omniline.json" "$latest_version" "$win_sha"
+scoop = json.load(open(sys.argv[1]))
+assert scoop["version"] == sys.argv[3]
+assert scoop["architecture"]["64bit"]["hash"] == sys.argv[4]
+assert scoop["bin"] == "omniline.exe"
+
+latest = json.load(open(sys.argv[2]))
+assert latest["version"] == sys.argv[3]
+assert latest["tag"] == sys.argv[5]
+assert latest["release_url"].endswith("/releases/tag/" + sys.argv[5])
+' "$abs_out/omniline.json" "$abs_out/latest.json" "$latest_version" "$win_sha" "$latest_tag"
 
 echo "Built and verified GitHub Pages site for ${latest_tag} in ${out_dir}"

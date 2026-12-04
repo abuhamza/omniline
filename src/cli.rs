@@ -145,6 +145,8 @@ pub enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+    /// Update omniline to the latest release
+    Update,
 }
 
 #[derive(Debug, Subcommand)]

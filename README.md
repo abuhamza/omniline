@@ -22,7 +22,7 @@ Prebuilt Linux ARM64 binaries require glibc 2.39 or later across all installatio
 curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh
 ```
 
-The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Re-run to upgrade, or pin a version with `sh -s -- v0.1.0`. If Bash or Zsh cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in the current shell. In Fish, use `fish_add_path "$HOME/.local/bin"`.
+The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Update later with `omniline update`, or pin a version with `sh -s -- v0.1.0`. If Bash or Zsh cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in the current shell. In Fish, use `fish_add_path "$HOME/.local/bin"`.
 
 **Windows (PowerShell)**
 
@@ -30,7 +30,7 @@ The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and in
 powershell -ExecutionPolicy ByPass -c "irm https://abuhamza.github.io/omniline/install.ps1 | iex"
 ```
 
-The [PowerShell installer](packaging/install.ps1) verifies the SHA-256 checksum, installs `omniline.exe` into `%USERPROFILE%\.local\bin`, and adds it to your user `Path`.
+The [PowerShell installer](packaging/install.ps1) verifies the SHA-256 checksum, installs `omniline.exe` into `%USERPROFILE%\.local\bin`, and adds it to your user `Path`. Update later with `omniline update`.
 
 ### Homebrew (macOS and Linux)
 
@@ -63,6 +63,13 @@ sudo dnf install omniline
 ```powershell
 scoop install https://abuhamza.github.io/omniline/omniline.json
 ```
+
+### Updating
+
+- **Quick install (macOS, Linux, Windows):** run `omniline update` (keeps your config and CLI hooks intact).
+- **Homebrew:** `brew upgrade omniline`
+- **APT / DNF:** `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade omniline`
+- **Scoop:** `scoop update omniline`
 
 ## Set up your statusline
 
