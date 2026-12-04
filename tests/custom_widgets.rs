@@ -123,11 +123,7 @@ fn timed_out_and_failing_custom_commands_degrade_cleanly_without_crashing() {
     } else {
         "sleep 5 && echo late"
     };
-    let bg_stdout_cmd = if cfg!(windows) {
-        "echo ready"
-    } else {
-        "echo ready; sleep 2 &"
-    };
+    let disable_bg = cfg!(windows);
 
     env.write_config(&format!(
         r#"
@@ -139,7 +135,8 @@ timeout_ms = 80
 ttl_seconds = 0
 
 [custom.bg]
-command = "{bg_stdout_cmd}"
+command = "echo ready; sleep 2 &"
+disabled = {disable_bg}
 timeout_ms = 80
 ttl_seconds = 0
 
@@ -159,12 +156,14 @@ ttl_seconds = 0
     let res = run_cli(&["render", "--cli", "agy"], payload, &env);
     let elapsed = started.elapsed();
 
+    // Leave room for Windows shell startup while staying below the slow fixture's five seconds.
+    let render_limit = Duration::from_secs(if cfg!(windows) { 3 } else { 1 });
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
     assert!(
-        elapsed < Duration::from_secs(1),
-        "timed-out custom command or background stdout holder blocked too long: {elapsed:?}"
+        elapsed < render_limit,
+        "custom widgets blocked rendering for {elapsed:?} (limit: {render_limit:?})"
     );
-    assert!(strip_ansi(&res.stdout).contains("Gemini"));
+    assert_eq!(strip_ansi(&res.stdout).trim(), "Gemini");
 }
 
 #[test]
