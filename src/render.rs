@@ -21,32 +21,12 @@ pub fn render_snapshot(
 ) -> String {
     let depth = resolve_color_depth(config.color_depth, config.theme, env);
     let palette = config.theme.palette();
-    let max_width = snapshot
-        .terminal_width
-        .or_else(|| {
-            env.env_var("COLUMNS")
-                .and_then(|c| c.trim().parse::<u16>().ok())
-                .filter(|&w| w > 0)
-        })
-        .map(usize::from);
+    let max_width = statusline_width(snapshot, env);
+    let style = effective_style_for_width(config.style, max_width);
 
     let mut rendered_lines = Vec::new();
-    for line_widgets in &config.lines {
-        let mut segments: Vec<RenderedSegment> = line_widgets
-            .iter()
-            .flat_map(|name| render_widget(name, snapshot, workspace, config, now_unix))
-            .collect();
-        if segments.is_empty() {
-            continue;
-        }
-        let line_style = effective_style_for_width(config.style, max_width);
-        if let Some(limit) = max_width {
-            fit_segments_to_width(&mut segments, limit, line_style, &config.separator);
-        }
-        if segments.is_empty() {
-            continue;
-        }
-        let line = match line_style {
+    for segments in layout_segments(snapshot, workspace, config, now_unix, max_width, style) {
+        let line = match style {
             LayoutStyle::Plain => render_plain_line(&segments, config, &palette, depth),
             LayoutStyle::Powerline => render_powerline_line(&segments, config, &palette, depth),
             LayoutStyle::Pills => render_pills_line(&segments, config, &palette, depth),
@@ -63,6 +43,41 @@ pub fn render_snapshot(
     rendered_lines.join("\n")
 }
 
+pub(crate) fn statusline_width(snapshot: &SessionSnapshot, env: &dyn RuntimeEnv) -> Option<usize> {
+    snapshot
+        .terminal_width
+        .or_else(|| {
+            env.env_var("COLUMNS")
+                .and_then(|c| c.trim().parse::<u16>().ok())
+                .filter(|&w| w > 0)
+        })
+        .map(usize::from)
+}
+
+pub(crate) fn layout_segments(
+    snapshot: &SessionSnapshot,
+    workspace: &WorkspaceInfo,
+    config: &Config,
+    now_unix: i64,
+    max_width: Option<usize>,
+    style: LayoutStyle,
+) -> Vec<Vec<RenderedSegment>> {
+    let mut lines = Vec::new();
+    for widgets in &config.lines {
+        let mut segments: Vec<_> = widgets
+            .iter()
+            .flat_map(|name| render_widget(name, snapshot, workspace, config, now_unix))
+            .collect();
+        if let Some(limit) = max_width {
+            fit_segments_to_width(&mut segments, limit, style, &config.separator);
+        }
+        if !segments.is_empty() {
+            lines.push(segments);
+        }
+    }
+    lines
+}
+
 pub fn render_fallback_styled(
     reason: &str,
     config: &Config,
@@ -71,6 +86,15 @@ pub fn render_fallback_styled(
 ) -> String {
     let depth = resolve_color_depth(config.color_depth, config.theme, env);
     let palette = config.theme.palette();
+    let spans = fallback_spans(reason, max_width);
+    let mut out = String::new();
+    for span in &spans {
+        emit_span(&mut out, span, None, &palette, depth);
+    }
+    out
+}
+
+pub(crate) fn fallback_spans(reason: &str, max_width: Option<usize>) -> Vec<StyledSpan> {
     let mut spans = vec![StyledSpan::colored(
         format!("omniline ({reason})"),
         ColorToken::Gray,
@@ -78,11 +102,7 @@ pub fn render_fallback_styled(
     if let Some(limit) = max_width {
         truncate_spans(&mut spans, limit);
     }
-    let mut out = String::new();
-    for span in &spans {
-        emit_span(&mut out, span, None, &palette, depth);
-    }
-    out
+    spans
 }
 
 fn effective_style_for_width(style: LayoutStyle, max_width: Option<usize>) -> LayoutStyle {
@@ -260,7 +280,7 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
     *spans = out;
 }
 
-fn sanitize_display_text(text: &str) -> String {
+pub(crate) fn sanitize_display_text(text: &str) -> String {
     text.chars()
         .filter(|&c| !c.is_control() || c == ' ')
         .collect()

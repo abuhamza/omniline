@@ -154,6 +154,22 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Generate shell completion files
+        shell: bash
+        run: |
+          set -euo pipefail
+          completions_dir="$RUNNER_TEMP/omniline-completions"
+          mkdir -p "$completions_dir"
+          cargo build --release --locked --target ${{ matrix.target }} --example generate_completions
+          generator="target/${{ matrix.target }}/release/examples/generate_completions"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            "$generator.exe" powershell > "$completions_dir/omniline.ps1"
+          else
+            "$generator" bash > "$completions_dir/omniline"
+            "$generator" zsh > "$completions_dir/_omniline"
+            "$generator" fish > "$completions_dir/omniline.fish"
+          fi
+
       - name: Package artifact (Unix)
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -165,11 +181,14 @@ jobs:
           stage="$(mktemp -d)"
           cp "target/${{ matrix.target }}/release/omniline" "${stage}/omniline"
           cp LICENSE README.md "${stage}/"
-          tar -C "${stage}" -czf "dist/omniline-${TAG_NAME}-${{ matrix.target }}.tar.gz" omniline LICENSE README.md
+          cp -R "$RUNNER_TEMP/omniline-completions" "${stage}/completions"
+          tar -C "${stage}" -czf "dist/omniline-${TAG_NAME}-${{ matrix.target }}.tar.gz" omniline LICENSE README.md completions
           check="$(mktemp -d)"
           tar -xzf "dist/omniline-${TAG_NAME}-${{ matrix.target }}.tar.gz" -C "$check"
           "$check/omniline" --version
           "$check/omniline" preview --cli agy --width 60
+          # Exercise the user installer with an isolated home and a checksummed fixture.
+          bash tests/packaging/install-completions.sh "$check/omniline" "$check/completions" "${{ matrix.target }}"
 
       - name: Package Linux .deb and .rpm
         if: matrix.deb_arch != ''
@@ -183,6 +202,7 @@ jobs:
           mkdir -p dist
 
           binary="target/${{ matrix.target }}/release/omniline"
+          completions_dir="$RUNNER_TEMP/omniline-completions"
           if [[ -n "$GLIBC_MIN" ]]; then
             required_glibc=$(readelf --version-info "$binary" \
               | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | cut -d_ -f2 | sort -Vu | tail -n 1)
@@ -195,6 +215,9 @@ jobs:
           deb_root="$(mktemp -d)"
           mkdir -p "${deb_root}/DEBIAN" "${deb_root}/usr/bin"
           install -m 0755 "$binary" "${deb_root}/usr/bin/omniline"
+          install -Dm0644 "$completions_dir/omniline" "$deb_root/usr/share/bash-completion/completions/omniline"
+          install -Dm0644 "$completions_dir/_omniline" "$deb_root/usr/share/zsh/vendor-completions/_omniline"
+          install -Dm0644 "$completions_dir/omniline.fish" "$deb_root/usr/share/fish/vendor_completions.d/omniline.fish"
           cat > "${deb_root}/DEBIAN/control" <<EOF
           Package: omniline
           Version: ${version}
@@ -216,6 +239,9 @@ jobs:
           deb_check="$(mktemp -d)"
           dpkg-deb --extract "dist/omniline_${version}_${{ matrix.deb_arch }}.deb" "$deb_check"
           "$deb_check/usr/bin/omniline" --version
+          cmp "$completions_dir/omniline" "$deb_check/usr/share/bash-completion/completions/omniline"
+          cmp "$completions_dir/_omniline" "$deb_check/usr/share/zsh/vendor-completions/_omniline"
+          cmp "$completions_dir/omniline.fish" "$deb_check/usr/share/fish/vendor_completions.d/omniline.fish"
 
           rpm_top="$(mktemp -d)"
           mkdir -p "${rpm_top}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -247,13 +273,23 @@ jobs:
           %install
           mkdir -p %{buildroot}%{_bindir}
           install -m 0755 "${PWD}/target/${{ matrix.target }}/release/omniline" %{buildroot}%{_bindir}/omniline
+          install -Dm0644 "${completions_dir}/omniline" %{buildroot}%{_datadir}/bash-completion/completions/omniline
+          install -Dm0644 "${completions_dir}/_omniline" %{buildroot}%{_datadir}/zsh/site-functions/_omniline
+          install -Dm0644 "${completions_dir}/omniline.fish" %{buildroot}%{_datadir}/fish/vendor_completions.d/omniline.fish
 
           %files
           %{_bindir}/omniline
+          %{_datadir}/bash-completion/completions/omniline
+          %{_datadir}/zsh/site-functions/_omniline
+          %{_datadir}/fish/vendor_completions.d/omniline.fish
           EOF
           rpmbuild -bb --define "_topdir ${rpm_top}" --target "${{ matrix.rpm_arch }}-linux" "${rpm_top}/SPECS/omniline.spec"
           cp "${rpm_top}/RPMS/${{ matrix.rpm_arch }}"/omniline-*.rpm dist/
-          rpm -qpl dist/omniline-*.rpm | grep -Fx /usr/bin/omniline
+          rpm_files="$(rpm -qpl dist/omniline-*.rpm)"
+          for file in /usr/bin/omniline /usr/share/bash-completion/completions/omniline \
+            /usr/share/zsh/site-functions/_omniline /usr/share/fish/vendor_completions.d/omniline.fish; do
+            grep -Fx "$file" <<< "$rpm_files"
+          done
           if [[ -n "$GLIBC_MIN" ]]; then
             rpm -qp --requires dist/omniline-*.rpm | grep -Fx "glibc >= $GLIBC_MIN"
           fi
@@ -269,6 +305,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\${{ matrix.target }}\release\omniline.exe" "$stage\omniline.exe"
           Copy-Item LICENSE, README.md "$stage"
+          Copy-Item "$env:RUNNER_TEMP\omniline-completions" "$stage\completions" -Recurse
+          Copy-Item packaging/register-completions.ps1 "$stage\completions"
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\omniline-$env:TAG_NAME-${{ matrix.target }}.zip"
           $check = Join-Path $env:RUNNER_TEMP "packaged"
           Expand-Archive -Path "dist\omniline-$env:TAG_NAME-${{ matrix.target }}.zip" -DestinationPath $check
@@ -276,6 +314,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$check\omniline.exe" preview --cli agy --width 60
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path -LiteralPath "$check\completions\omniline.ps1")) {
+            throw 'Windows archive is missing the PowerShell completion script.'
+          }
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'omniline-completion-test'
+          $testProfile = Join-Path $env:LOCALAPPDATA 'PowerShell\Profile.ps1'
+          $env:Path = "$check;$env:Path"
+          & "$check\completions\register-completions.ps1" "$check\completions\omniline.ps1" -ProfilePath $testProfile
+          & "$check\completions\register-completions.ps1" "$check\completions\omniline.ps1" -ProfilePath $testProfile
+          if (@(Select-String -LiteralPath $testProfile -SimpleMatch '# Omniline PowerShell completion').Count -ne 1) {
+            throw 'PowerShell completion profile registration is not idempotent.'
+          }
+          $inputLine = 'omniline ins'
+          $completed = [System.Management.Automation.CommandCompletion]::CompleteInput($inputLine, $inputLine.Length, $null)
+          if ($completed.CompletionMatches.CompletionText -notcontains 'install') {
+            throw 'PowerShell did not complete the install subcommand.'
+          }
 
       - uses: actions/upload-artifact@v4
         with:

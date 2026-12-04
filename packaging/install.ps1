@@ -103,6 +103,11 @@
         Copy-Item -LiteralPath $extractedExe -Destination $stagedExe -Force
         Move-Item -LiteralPath $stagedExe -Destination $destExe -Force
 
+        $registerCompletions = Join-Path $extractDir 'completions/register-completions.ps1'
+        if (Test-Path -LiteralPath $registerCompletions) {
+            & $registerCompletions (Join-Path $extractDir 'completions/omniline.ps1')
+        }
+
         $pathUpdated = $false
         if ($env:OMNILINE_NO_MODIFY_PATH -ne '1') {
             $normalizedInstallDir = $installDir.TrimEnd('\')

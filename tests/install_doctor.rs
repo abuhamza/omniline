@@ -91,6 +91,16 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
     assert!(codex_after.contains("tui_extensions_statusline = true"));
     assert!(codex_after.contains("startup_timeout_sec = 10"));
     assert!(codex_after.contains(&fake_omniline.to_string_lossy().to_string()));
+    let doc: toml::Value = toml::from_str(&codex_after).unwrap();
+    assert_eq!(
+        doc["tui"]["status_line_provider"]["server"].as_str(),
+        Some("omniline")
+    );
+    assert_eq!(
+        doc["tui"]["status_line_provider"]["tool"].as_str(),
+        Some("render_statusline")
+    );
+    assert!(res.stdout.contains("Omniline selected"));
 
     // 4. Idempotency: advance clock and re-run install --all -> NO second backup, unchanged files
     env.advance(std::time::Duration::from_secs(60));
@@ -193,12 +203,46 @@ fn uninstall_cleans_wiring_preserves_shared_codex_feature_and_restores_missing_c
     assert!(codex_uninstalled.contains("model = \"o3\""));
     assert!(codex_uninstalled.contains("tui_extensions_statusline = true"));
     assert!(!codex_uninstalled.contains("[mcp_servers.omniline]"));
+    assert!(!codex_uninstalled.contains("status_line_provider"));
 
     // Delete live agy settings.json and verify --restore-backup recovers it from backup
     std::fs::remove_file(&agy_path).unwrap();
     let u2 = run_cli(&["uninstall", "--cli", "agy", "--restore-backup"], "", &env);
     assert_eq!(u2.code, 0, "stderr: {}", u2.stderr);
     assert_eq!(std::fs::read_to_string(&agy_path).unwrap(), agy_orig);
+}
+
+#[test]
+fn install_and_uninstall_preserve_explicit_codex_provider_choices() {
+    let bin_dir = tempfile::TempDir::new().unwrap();
+    create_fake_bin(bin_dir.path(), "omniline");
+    let env = TestEnv::new().with_binary(bin_dir.path().join("omniline"));
+    let codex_dir = env.home_dir().unwrap().join(".codex");
+    std::fs::create_dir_all(&codex_dir).unwrap();
+    let config = codex_dir.join("config.toml");
+
+    for existing in [
+        r#"tui = { status_line_provider = "default", animations = true }"#,
+        "[tui.status_line_provider]\nserver = \"another\"\ntool = \"footer\"\n",
+    ] {
+        std::fs::write(&config, existing).unwrap();
+        let before: toml::Value = toml::from_str(existing).unwrap();
+        let result = run_cli(&["install", "--cli", "codex"], "", &env);
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        assert!(result.stdout.contains("Omniline registered."));
+
+        let doctor = run_cli(&["doctor"], "", &env);
+        assert!(doctor.stdout.contains("cli codex: Omniline registered."));
+        let installed: toml::Value =
+            toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        assert_eq!(installed["tui"], before["tui"]);
+
+        let result = run_cli(&["uninstall", "--cli", "codex"], "", &env);
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        let uninstalled: toml::Value =
+            toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        assert_eq!(uninstalled["tui"], before["tui"]);
+    }
 }
 
 #[test]
@@ -220,6 +264,12 @@ fn doctor_validates_healthy_setup_and_flags_missing_binary_or_disabled_circuit_b
     assert_eq!(ok.code, 0, "stderr: {}\nstdout: {}", ok.stderr, ok.stdout);
     assert!(ok.stdout.contains("config:"), "{}", ok.stdout);
     assert!(ok.stdout.contains("latency:"), "{}", ok.stdout);
+    assert!(
+        ok.stdout
+            .contains("cli codex: Omniline registered and selected"),
+        "{}",
+        ok.stdout
+    );
 
     // Disable agy statusLine.enabled (circuit breaker) -> doctor must flag and exit non-zero
     let agy_settings = env

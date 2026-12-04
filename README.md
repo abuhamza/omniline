@@ -22,7 +22,7 @@ Prebuilt Linux ARM64 binaries require glibc 2.39 or later across all installatio
 curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh
 ```
 
-The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Re-run to upgrade, or pin a version with `sh -s -- v0.1.0`. If your shell cannot find `omniline`, add `~/.local/bin` to your `PATH`.
+The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Re-run to upgrade, or pin a version with `sh -s -- v0.1.0`. If Bash or Zsh cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in the current shell. In Fish, use `fish_add_path "$HOME/.local/bin"`.
 
 **Windows (PowerShell)**
 
@@ -75,7 +75,7 @@ omniline install --cli claude  # swap claude for agy or codex as needed
 omniline doctor
 ```
 
-Restart your CLI after installation. Running `omniline install` without arguments prompts you to select detected CLIs. The installer backs up existing settings before replacing a statusline hook.
+Restart your CLI after installation. Run `omniline install` in a terminal to choose which detected CLIs to configure. Move with Up and Down, toggle with Space, and press Enter to install or Esc to cancel. Use repeatable `--cli` flags or `--all` in scripts. The installer backs up existing settings before changing a statusline hook.
 
 | CLI | Integration | Telemetry examples |
 | --- | --- | --- |
@@ -84,7 +84,15 @@ Restart your CLI after installation. Running `omniline install` without argument
 | Codex CLI | Experimental MCP provider, verified with 0.172.0 | Model and reasoning, workspace, run state, token usage and rate limits when available |
 | Gemini CLI | Pipe compatible JSON into `omniline render --cli gemini` | Model and context from the supplied payload. Stock Gemini CLI has no native command hook for Omniline. |
 
-For **Codex**, restart the client after `omniline install --cli codex`. Open `/statusline`, choose **Choose a status line provider**, and select **Omniline**. If the picker is absent, use a Codex version with **Custom status line** in `/experimental`. Codex displays the configured lines as a single plain-text footer. [Codex provider setup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
+For **Codex**, `omniline install --cli codex` selects Omniline when the provider setting is unset. Restart Codex to load it. If you already chose a provider or the built-in footer, use `/statusline` → **Choose a status line provider** → **Omniline** to switch. `omniline doctor` reports both registration and your saved selection. [Codex provider setup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
+
+The Codex footer uses Codex theme colors and follows your configured rows within the space Codex allocates. Keep your essential widgets on the first row for inline or small terminals. The Codex footer uses the plain segment layout. Set `color_depth = "none"` under `[overrides.codex]` for monochrome.
+
+## Shell tab completion
+
+Homebrew, APT, DNF, and the macOS and Linux shell installer set up Tab completion for Bash, Zsh, and Fish. The PowerShell installer and Scoop set it up for PowerShell. Type `omniline install --cli co` and press Tab to complete `codex` in Bash, Zsh, or Fish.
+
+Open a new shell if your current session has already loaded its completion configuration. Package-manager installs use the shell's standard completion directories. The one-line installers add a small loader to the applicable shell startup files when needed. Release archives also include the scripts in `completions/` for manual installs.
 
 ## Customize
 

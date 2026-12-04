@@ -32,7 +32,7 @@ Unlike single-CLI statusline scripts or shell prompt tools that require Node/Pyt
 
 - Six built-in color themes (`catppuccin`, `tokyo-night`, `nord`, `dracula`, `gruvbox`, `ansi`) and three segment styles (`plain`, `powerline`, `pills`) with truecolor, 256-color, ANSI-16, and `NO_COLOR` support.
 - Per-CLI layout overrides (`[overrides.agy]`, `[overrides.claude]`, etc.) and `[custom.<name>]` shell command widgets.
-- Stock Gemini CLI has no native statusline command hook; Omniline renders compatible piped JSON (`omniline render --cli gemini`). Codex CLI uses an experimental MCP statusline provider selected via `/statusline` and displays configured lines as a single plain-text footer.
+- Stock Gemini CLI has no native statusline command hook. Omniline renders compatible piped JSON (`omniline render --cli gemini`). Codex CLI uses an experimental MCP statusline provider with Codex theme colors and configured rows within its available footer space. Setup selects Omniline when the provider setting is unset, and `/statusline` switches providers.
 - Web delivery constraint: static files only on GitHub Pages; all fonts and assets must be self-hosted inside the deployed `_site/` artifact with zero external runtime requests.
 
 ## Brand Commitments

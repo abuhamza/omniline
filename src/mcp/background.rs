@@ -16,10 +16,11 @@ use crate::config::Config;
 use crate::enrich::{Cancellation, WorkspaceInfo, enrich_workspace_cancellable};
 use crate::env::RuntimeEnv;
 use crate::model::{SessionSnapshot, WorkspacePaths};
-use crate::render::render_snapshot;
+use crate::render::statusline_width;
 use crate::time_util::system_time_to_unix;
+use crate::widgets::{ColorToken, StyledSpan};
 
-use super::load_codex_config;
+use super::{footer, load_codex_config};
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const STALE_AFTER: Duration = Duration::from_secs(5);
@@ -101,7 +102,7 @@ impl Background {
         state: &Map<String, Value>,
         stderr: &mut impl Write,
         env: &dyn RuntimeEnv,
-    ) -> String {
+    ) -> Vec<StyledSpan> {
         self.collect_updates(stderr);
         let thread = state.get("thread").and_then(Value::as_object);
         let key = ViewKey {
@@ -121,7 +122,10 @@ impl Background {
             self.pending.insert(key.clone());
         }
         let Some(config) = &self.config else {
-            return "loading status line".into();
+            return vec![StyledSpan::colored(
+                "loading status line",
+                ColorToken::Default,
+            )];
         };
         let local = cached
             .map(|entry| &entry.local)
@@ -149,24 +153,28 @@ impl Background {
             .filter(|workspace| workspace.available() && workspace.value.cwd == fallback.cwd);
         let workspace = cached_workspace.map_or(&fallback, |workspace| &workspace.value);
         let now_unix = system_time_to_unix(env.now());
-        let mut footer = render_snapshot(&snapshot, workspace, config, env, now_unix);
+        let mut spans = footer::render(&snapshot, workspace, config, env, now_unix);
         if cached_workspace.is_some_and(|entry| entry.updated.elapsed() >= STALE_AFTER)
             && (workspace.git.is_some() || !workspace.custom_outputs.is_empty())
         {
             let marker = " · cached";
-            let width = env
-                .env_var("COLUMNS")
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .filter(|width| *width > 0);
-            let used = footer.lines().map(UnicodeWidthStr::width).sum::<usize>()
-                + footer.lines().count().saturating_sub(1) * " · ".width();
-            if width.is_none_or(|width| used + marker.width() <= width) {
-                footer.push_str(marker);
+            let start = spans
+                .iter()
+                .rposition(|span| span.text == "\n")
+                .map_or(0, |i| i + 1);
+            let last_line: String = spans[start..]
+                .iter()
+                .map(|span| span.text.as_str())
+                .collect();
+            if statusline_width(&snapshot, env)
+                .is_none_or(|width| last_line.width() + marker.width() <= width)
+            {
+                spans.push(StyledSpan::colored(marker, ColorToken::Default));
             } else {
-                footer = render_snapshot(&snapshot, &fallback, config, env, now_unix);
+                spans = footer::render(&snapshot, &fallback, config, env, now_unix);
             }
         }
-        footer
+        spans
     }
 
     fn collect_updates(&mut self, stderr: &mut impl Write) {
@@ -265,7 +273,7 @@ fn refresh_config(
     previous_config: &mut Option<ConfigFingerprint>,
 ) -> Option<Config> {
     let mut diagnostics = Vec::new();
-    let config = load_codex_config(config_path, &mut diagnostics, env, true);
+    let config = load_codex_config(config_path, &mut diagnostics, env);
     let fingerprint = (serde_json::to_value(&config).ok(), diagnostics.clone());
     if previous_config.as_ref() != Some(&fingerprint) {
         *previous_config = Some(fingerprint);

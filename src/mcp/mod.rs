@@ -1,4 +1,5 @@
 mod background;
+mod footer;
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -11,16 +12,15 @@ use crate::enrich::{Cancellation, enrich_workspace};
 use crate::env::RuntimeEnv;
 use crate::model::{CliKind, SessionSnapshot};
 use crate::render::render_snapshot;
-use crate::theme::ColorDepth;
 use crate::time_util::system_time_to_unix;
 
 use background::Background;
 
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
+pub(crate) const CODEX_STATUSLINE_TOOL: &str = "render_statusline";
 const STATUSLINE_RESOURCE_URI: &str = "ui://omniline/statusline";
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
 const MAX_HEADER_LINE_BYTES: usize = 16 * 1024;
-const MAX_STATUSLINE_TEXT_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Framing {
@@ -316,7 +316,7 @@ fn handle_message<E: Write>(
             json!({
                 "tools": [
                     {
-                        "name": "render_statusline",
+                        "name": CODEX_STATUSLINE_TOOL,
                         "title": "Omniline",
                         "description": "Render the unified omniline statusline for Codex CLI",
                         "inputSchema": {
@@ -373,7 +373,6 @@ fn load_codex_config<E: Write>(
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
-    plain_text: bool,
 ) -> Config {
     let base_config = match load_config(config_path, env) {
         Ok(cfg) => cfg,
@@ -382,18 +381,13 @@ fn load_codex_config<E: Write>(
             Config::default()
         }
     };
-    let mut effective_config = match base_config.resolve_for_cli(Some(CliKind::Codex)) {
+    match base_config.resolve_for_cli(Some(CliKind::Codex)) {
         Ok(cfg) => cfg,
         Err(msg) => {
             let _ = writeln!(stderr, "omniline: {msg}");
             base_config
         }
-    };
-
-    if plain_text {
-        effective_config.color_depth = ColorDepth::None;
     }
-    effective_config
 }
 
 fn render_codex_snapshot<E: Write>(
@@ -401,9 +395,8 @@ fn render_codex_snapshot<E: Write>(
     config_path: Option<&Path>,
     stderr: &mut E,
     env: &dyn RuntimeEnv,
-    plain_text: bool,
 ) -> String {
-    let effective_config = load_codex_config(config_path, stderr, env, plain_text);
+    let effective_config = load_codex_config(config_path, stderr, env);
     let now_unix = system_time_to_unix(env.now());
     let workspace = enrich_workspace(snapshot, &effective_config, env, now_unix);
     render_snapshot(snapshot, &workspace, &effective_config, env, now_unix)
@@ -445,12 +438,12 @@ fn handle_resource_read<E: Write>(
                 .and_then(Value::as_object)
                 .unwrap_or(&empty);
             let snapshot = codex::parse(args, Some(env));
-            render_codex_snapshot(&snapshot, config_path, stderr, env, true)
+            let config = load_codex_config(config_path, stderr, env);
+            let now_unix = system_time_to_unix(env.now());
+            let workspace = enrich_workspace(&snapshot, &config, env, now_unix);
+            footer::render(&snapshot, &workspace, &config, env, now_unix)
         }
     };
-
-    let mut footer = rendered.lines().collect::<Vec<_>>().join(" · ");
-    footer.truncate(footer.floor_char_boundary(MAX_STATUSLINE_TEXT_BYTES));
 
     jsonrpc_result(
         req_id,
@@ -459,7 +452,7 @@ fn handle_resource_read<E: Write>(
                 {
                     "uri": STATUSLINE_RESOURCE_URI,
                     "mimeType": "application/json",
-                    "text": Value::String(footer).to_string()
+                    "text": footer::encode(rendered).to_string()
                 }
             ]
         }),
@@ -479,7 +472,10 @@ fn handle_tool_call<E: Write>(
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return jsonrpc_error(req_id, -32602, "missing tool name in tools/call");
     };
-    if !matches!(name, "render_statusline" | "statusline" | "get_statusline") {
+    if !matches!(
+        name,
+        CODEX_STATUSLINE_TOOL | "statusline" | "get_statusline"
+    ) {
         return jsonrpc_error(req_id, -32602, &format!("unknown tool: {name}"));
     }
 
@@ -490,7 +486,7 @@ fn handle_tool_call<E: Write>(
         .unwrap_or(&empty);
 
     let snapshot = codex::parse(arguments, Some(env));
-    let rendered = render_codex_snapshot(&snapshot, config_path, stderr, env, false);
+    let rendered = render_codex_snapshot(&snapshot, config_path, stderr, env);
     let lines: Vec<&str> = rendered.lines().collect();
 
     jsonrpc_result(

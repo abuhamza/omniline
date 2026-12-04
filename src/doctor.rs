@@ -8,7 +8,8 @@ use toml_edit::DocumentMut;
 use crate::config::{Config, LayoutStyle, load_config, resolve_config_path};
 use crate::env::RuntimeEnv;
 use crate::install::{
-    host_config_path, is_cli_detected, is_owned_statusline_command, parse_command_tokens,
+    codex_provider_selection, host_config_path, is_cli_detected, is_omniline_codex_provider,
+    is_owned_statusline_command, parse_command_tokens,
 };
 use crate::model::CliKind;
 use crate::preview::{ALL_CLIS, render_preview_for_cli};
@@ -89,6 +90,20 @@ pub fn run_doctor<W: Write, E: Write>(
             WiringState::Configured => {
                 let _ = writeln!(stdout, "cli {cli}: ok ({})", path.display());
             }
+            WiringState::Codex { selected: true } => {
+                let _ = writeln!(
+                    stdout,
+                    "cli codex: Omniline registered and selected ({})",
+                    path.display()
+                );
+            }
+            WiringState::Codex { selected: false } => {
+                let _ = writeln!(
+                    stdout,
+                    "cli codex: Omniline registered. Select it in /statusline after restarting Codex ({})",
+                    path.display()
+                );
+            }
             WiringState::NotConfigured => {
                 let _ = writeln!(
                     stdout,
@@ -131,6 +146,7 @@ pub fn run_doctor<W: Write, E: Write>(
 
 enum WiringState {
     Configured,
+    Codex { selected: bool },
     NotConfigured,
     Issue(String),
 }
@@ -195,7 +211,9 @@ fn inspect_cli_wiring(cli: CliKind, path: &Path, env: &dyn RuntimeEnv) -> Wiring
                     .to_string(),
             );
         }
-        return WiringState::Configured;
+        return WiringState::Codex {
+            selected: codex_provider_selection(&doc).is_some_and(is_omniline_codex_provider),
+        };
     }
 
     let Ok(val) = serde_json::from_str::<Value>(&raw) else {

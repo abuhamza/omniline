@@ -28,6 +28,9 @@ class Omniline < Formula
 
   def install
     bin.install "omniline"
+    bash_completion.install "completions/omniline"
+    zsh_completion.install "completions/_omniline"
+    fish_completion.install "completions/omniline.fish"
   end
 
   test do
