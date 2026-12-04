@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/abuhamza/omniline/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+
+### Features
+
+* add omniline update command and latest.json metadata ([#32](https://github.com/abuhamza/omniline/issues/32)) ([c270d88](https://github.com/abuhamza/omniline/commit/c270d88b5c86d43dc93d5480d9c1a9a150a1ea4a))
+
 ## [0.3.0](https://github.com/abuhamza/omniline/compare/v0.2.1...v0.3.0) (2026-12-04)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "omniline",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI",
   "license": "MIT",
   "repository": {
