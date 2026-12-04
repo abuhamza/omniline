@@ -229,7 +229,10 @@ fn inspect_cli_wiring(cli: CliKind, path: &Path, env: &dyn RuntimeEnv) -> Wiring
     if !is_owned_statusline_command(cmd, cli, env) {
         return WiringState::NotConfigured;
     }
-    if let Some(exe) = parse_command_tokens(cmd).first()
+    if cli == CliKind::Cursor && sl_obj.get("type").and_then(Value::as_str) != Some("command") {
+        return WiringState::Issue("Cursor statusLine.type must be 'command'".to_string());
+    }
+    if let Some(exe) = parse_command_tokens(cmd, cli).first()
         && !launcher_exists(exe, env)
     {
         return WiringState::Issue(format!(

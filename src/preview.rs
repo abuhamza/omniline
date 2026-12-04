@@ -10,11 +10,12 @@ use crate::model::{
 };
 use crate::render::render_snapshot;
 
-pub const ALL_CLIS: [CliKind; 4] = [
+pub const ALL_CLIS: [CliKind; 5] = [
     CliKind::Agy,
     CliKind::Claude,
     CliKind::Gemini,
     CliKind::Codex,
+    CliKind::Cursor,
 ];
 
 pub fn sample_snapshot(cli: CliKind, now_unix: i64) -> (SessionSnapshot, WorkspaceInfo) {
@@ -229,6 +230,24 @@ pub fn sample_snapshot(cli: CliKind, now_unix: i64) -> (SessionSnapshot, Workspa
             terminal_width: None,
             version: Some("0.172.0".to_string()),
             transcript_path: None,
+        },
+        CliKind::Cursor => SessionSnapshot {
+            cli: Some(cli),
+            model: Some(ModelInfo {
+                id: Some("composer-2".to_string()),
+                display_name: Some("Composer 2".to_string()),
+                effort: Some("Thinking".to_string()),
+            }),
+            workspace: ws_paths,
+            context: Some(ContextWindow {
+                size: 200_000,
+                used_percentage: Some(34.5),
+                active_tokens_override: Some(69_000),
+                ..ContextWindow::default()
+            }),
+            cycle_mode: Some("auto-run".to_string()),
+            version: Some("2026.12.02-8b70b6c".to_string()),
+            ..SessionSnapshot::default()
         },
     };
 

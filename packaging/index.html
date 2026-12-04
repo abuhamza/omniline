@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>omniline: Unified Rust statusline for AI coding CLIs</title>
-  <meta name="description" content="Single-binary Rust statusline for Claude Code, Antigravity CLI, Codex CLI, and Gemini CLI. Shared config.toml, quota burn-rate pacing, live TUI editor, and zero-download installs.">
+  <meta name="description" content="Single-binary Rust statusline for Claude Code, Antigravity CLI, Codex CLI, Cursor Agent, and Gemini CLI. Shared config.toml, quota burn-rate pacing, live TUI editor, and zero-download installs.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121417'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3' fill='%2310B981'/%3E%3C/svg%3E">
   <style>
     @font-face {
@@ -1168,7 +1168,7 @@
             <div class="hero-copy">
               <h1>One calibrated status strip for every AI coding CLI.</h1>
               <p class="hero-lead">
-                Single-binary Rust statusline for <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>Codex CLI</strong>, and <strong>Gemini CLI</strong>. Share one <code>config.toml</code>, pace rolling quotas, and inspect widgets live.
+                Single-binary Rust statusline for <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>Codex CLI</strong>, <strong>Cursor Agent</strong>, and <strong>Gemini CLI</strong>. Share one <code>config.toml</code>, pace rolling quotas, and inspect widgets live.
               </p>
             </div>
 
@@ -1349,6 +1349,12 @@ omniline doctor</code></pre>
                 <td data-label="Telemetry Surfaced" class="proto-muted">Model and reasoning effort, workspace, run state, token usage and rate limits when available. To switch from an existing provider, select Omniline in <code>/statusline</code>.</td>
               </tr>
               <tr>
+                <td data-label="CLI"><strong>Cursor Agent (<code>cursor-agent</code>)</strong></td>
+                <td data-label="Integration">Native <code>statusLine</code> command</td>
+                <td data-label="Wiring Command"><code>omniline install --cli cursor</code></td>
+                <td data-label="Telemetry Surfaced" class="proto-muted">Model and parameters, context usage, auto-run, workspace, and local Git.</td>
+              </tr>
+              <tr>
                 <td data-label="CLI"><strong>Gemini CLI</strong></td>
                 <td data-label="Integration">JSON stdin renderer (stock Gemini CLI has no native command hook)</td>
                 <td data-label="Wiring Command"><code>omniline render --cli gemini</code></td>
@@ -1380,7 +1386,7 @@ omniline doctor</code></pre>
       var VERSION = "{{VERSION}}";
 
       var WIDGET_INFO = {
-        cli: "Identifies the active AI coding CLI (agy, claude, codex, or gemini) when sharing one terminal layout.",
+        cli: "Identifies the active AI coding CLI (agy, claude, codex, cursor, or gemini) when sharing one terminal layout.",
         model: "Active model identifier and reasoning effort reported by the CLI payload or local session log.",
         agent_state: "Live execution state (Thinking, Executing, Running); hides automatically when idle.",
         quota: "Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.",

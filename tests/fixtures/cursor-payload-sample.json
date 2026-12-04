@@ -1,0 +1,32 @@
+{
+  "session_id": "example-session",
+  "session_name": "Private session title",
+  "transcript_path": "/home/example/.cursor/projects/example/agent-transcripts/example.jsonl",
+  "render_width_chars": 120,
+  "cwd": "/home/example/Work/project",
+  "autorun": true,
+  "model": {
+    "id": "claude-opus-4-7",
+    "display_name": "Claude Opus 4.7",
+    "param_summary": "(Thinking)"
+  },
+  "workspace": {
+    "current_dir": "/home/example/Work/project",
+    "project_dir": "/home/example/.cursor/projects/example",
+    "added_dirs": []
+  },
+  "version": "2026.12.02-8b70b6c",
+  "output_style": { "name": "default" },
+  "context_window": {
+    "context_window_size": 200000,
+    "used_percentage": 34.5,
+    "remaining_percentage": 65.5,
+    "total_input_tokens": 69000,
+    "total_output_tokens": 1600,
+    "current_usage": null
+  },
+  "worktree": {
+    "name": "private-feature-label",
+    "path": "/mnt/worktrees/feature-example"
+  }
+}

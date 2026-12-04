@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/abuhamza/omniline/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/abuhamza/omniline/actions/workflows/ci.yml)
 
-One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, and **Codex CLI**, with a JSON renderer for **Gemini CLI**. See your active model, context pressure, available quotas, token usage, and Git changes in a layout you can share across tools.
+One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, **Codex CLI**, and **Cursor Agent**, with a JSON renderer for **Gemini CLI**. See your active model, context pressure, available quotas, token usage, and Git changes in a layout you can share across tools.
 
 ![Omniline editor showing a three-line Antigravity preview with model, agent state, quotas, context usage, and Git worktree. The widget list and settings inspector sit below the preview.](docs/images/editor.png)
 
@@ -75,10 +75,10 @@ scoop install https://abuhamza.github.io/omniline/omniline.json
 
 ```sh
 omniline init                 # write the default config
-omniline preview --width 80   # compare four sample sessions
+omniline preview --width 80   # compare sample sessions
 omniline edit                 # choose widgets and preview changes; press s to save
 omniline install --dry-run --cli claude
-omniline install --cli claude  # swap claude for agy or codex as needed
+omniline install --cli claude  # swap claude for agy, codex, or cursor as needed
 omniline doctor
 ```
 
@@ -89,11 +89,14 @@ Restart your CLI after installation. Run `omniline install` in a terminal to cho
 | Claude Code | Native `statusLine` command | Model and effort, token totals, context, session cost, rolling quotas when Claude reports them |
 | Antigravity CLI (`agy`) | Native `statusLine` command | Model, agent state, cycle mode, sandbox state, four quota buckets |
 | Codex CLI | Experimental MCP provider, verified with 0.172.0 | Model and reasoning, workspace, run state, token usage and rate limits when available |
+| Cursor Agent (`cursor-agent` or `agent`) | Native `statusLine` command | Model and parameters, context usage, auto-run, workspace and local Git |
 | Gemini CLI | Pipe compatible JSON into `omniline render --cli gemini` | Model and context from the supplied payload. Stock Gemini CLI has no native command hook for Omniline. |
 
 For **Codex**, `omniline install --cli codex` selects Omniline when the provider setting is unset. Restart Codex to load it. If you already chose a provider or the built-in footer, use `/statusline` → **Choose a status line provider** → **Omniline** to switch. `omniline doctor` reports both registration and your saved selection. [Codex provider setup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
 
 The Codex footer uses Codex theme colors and follows your configured rows within the space Codex allocates. Keep your essential widgets on the first row for inline or small terminals. The Codex footer uses the plain segment layout. Set `color_depth = "none"` under `[overrides.codex]` for monochrome.
+
+For **Cursor Agent**, use `omniline install --cli cursor` and restart the CLI. Use a version that includes `/statusline`. Omniline writes to `~/.cursor/cli-config.json` by default and follows Cursor's `CURSOR_CONFIG_DIR` and `XDG_CONFIG_HOME` settings. Set `[overrides.cursor]` to customize the layout. Cursor supplies context usage as an estimate, and Omniline hides the cumulative token widget. [Cursor Agent statusline research](docs/cursor-statusline.md)
 
 ## Shell tab completion
 

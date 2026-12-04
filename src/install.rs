@@ -3,6 +3,7 @@ mod picker;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use clap::ValueEnum;
 use serde_json::{Map, Value, json};
 use toml_edit::{Array, DocumentMut, Item, Table, Value as TomlValue, value};
 
@@ -55,6 +56,20 @@ pub fn host_config_path(cli: CliKind, env: &dyn RuntimeEnv) -> Result<PathBuf, S
     {
         return Ok(PathBuf::from(claude_dir).join("settings.json"));
     }
+    if cli == CliKind::Cursor {
+        if let Some(dir) = env
+            .env_var("CURSOR_CONFIG_DIR")
+            .filter(|s| !s.trim().is_empty())
+        {
+            return Ok(PathBuf::from(dir).join("cli-config.json"));
+        }
+        if let Some(dir) = env
+            .env_var("XDG_CONFIG_HOME")
+            .filter(|s| !s.trim().is_empty())
+        {
+            return Ok(PathBuf::from(dir).join("cursor").join("cli-config.json"));
+        }
+    }
 
     let home = env
         .home_dir()
@@ -67,17 +82,27 @@ pub fn host_config_path(cli: CliKind, env: &dyn RuntimeEnv) -> Result<PathBuf, S
         CliKind::Claude => home.join(".claude").join("settings.json"),
         CliKind::Gemini => home.join(".gemini").join("settings.json"),
         CliKind::Codex => home.join(".codex").join("config.toml"),
+        CliKind::Cursor => home.join(".cursor").join("cli-config.json"),
     })
 }
 
 pub fn is_cli_detected(cli: CliKind, env: &dyn RuntimeEnv) -> bool {
-    if env.is_in_path(&cli.to_string()) {
+    let has_binary = match cli {
+        CliKind::Cursor => {
+            env.is_in_path("cursor-agent")
+                || (cfg!(windows)
+                    && (env.is_in_path("cursor-agent.cmd") || env.is_in_path("cursor-agent.ps1")))
+        }
+        _ => env.is_in_path(&cli.to_string()),
+    };
+    if has_binary {
         return true;
     }
     if let Ok(cfg) = host_config_path(cli, env) {
         return match cli {
             // ~/.gemini is shared with Antigravity, so require Gemini's own settings.json file.
-            CliKind::Gemini => cfg.is_file(),
+            // ~/.cursor is also used by the desktop app.
+            CliKind::Gemini | CliKind::Cursor => cfg.is_file(),
             _ => cfg.is_file() || cfg.parent().is_some_and(|p| p.is_dir()),
         };
     }
@@ -131,7 +156,7 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
         if found.is_empty() {
             let _ = writeln!(
                 stdout,
-                "No supported CLIs detected (specify --cli <agy|claude|codex> to force)."
+                "No supported CLIs detected (specify --cli <agy|claude|codex|cursor> to force)."
             );
             return 0;
         }
@@ -224,12 +249,8 @@ fn parse_cli_selection(reply: &str, detected: &[CliKind]) -> Option<Vec<CliKind>
     let mut selected = Vec::new();
     for part in trimmed.split(',') {
         let item = part.trim();
-        let cli = match item {
-            "agy" => CliKind::Agy,
-            "claude" => CliKind::Claude,
-            "gemini" => CliKind::Gemini,
-            "codex" => CliKind::Codex,
-            _ => continue,
+        let Ok(cli) = CliKind::from_str(item, false) else {
+            continue;
         };
         if !selected.contains(&cli) {
             selected.push(cli);
@@ -328,7 +349,9 @@ fn install_one<W: Write>(
 
     let updated = match cli {
         CliKind::Codex => patch_codex_toml(existing.as_deref(), bin_str)?,
-        CliKind::Agy | CliKind::Claude => patch_json_settings(cli, existing.as_deref(), bin_str)?,
+        CliKind::Agy | CliKind::Claude | CliKind::Cursor => {
+            patch_json_settings(cli, existing.as_deref(), bin_str)?
+        }
         CliKind::Gemini => unreachable!("gemini unsupported host hook handled earlier"),
     };
 
@@ -386,9 +409,29 @@ fn print_codex_setup<W: Write>(config: &str, stdout: &mut W) {
     }
 }
 
-pub(crate) fn format_statusline_command(cli: CliKind, bin_str: &str) -> String {
-    let quoted = shell_quote_arg(bin_str);
-    format!("{quoted} render --cli {cli}")
+fn format_statusline_command(cli: CliKind, bin_str: &str) -> Result<String, String> {
+    let quoted = if cli == CliKind::Cursor {
+        quote_cursor_command_arg(bin_str)?
+    } else {
+        shell_quote_arg(bin_str)
+    };
+    Ok(format!("{quoted} render --cli {cli}"))
+}
+
+fn quote_cursor_command_arg(arg: &str) -> Result<String, String> {
+    // Cursor splits arguments with string-argv and spawns the executable directly.
+    if !arg
+        .chars()
+        .any(|c| c.is_whitespace() || matches!(c, '\'' | '"'))
+    {
+        Ok(arg.to_string())
+    } else if !arg.contains('\'') {
+        Ok(format!("'{arg}'"))
+    } else if !arg.contains('"') {
+        Ok(format!("\"{arg}\""))
+    } else {
+        Err("Cursor cannot quote a binary path with both single and double quotes. Use --binary with a path it can quote.".to_string())
+    }
 }
 
 fn shell_quote_arg(arg: &str) -> String {
@@ -409,7 +452,7 @@ fn shell_quote_arg(arg: &str) -> String {
 }
 
 /// Parse the executable path and remaining arguments from a shell command line.
-pub(crate) fn parse_command_tokens(cmd: &str) -> Vec<String> {
+pub(crate) fn parse_command_tokens(cmd: &str, cli: CliKind) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_single = false;
@@ -427,6 +470,7 @@ pub(crate) fn parse_command_tokens(cmd: &str) -> Vec<String> {
             if c == '"' {
                 in_double = false;
             } else if c == '\\'
+                && cli != CliKind::Cursor
                 && let Some(&next) = chars.peek()
                 && matches!(next, '"' | '\\')
             {
@@ -439,7 +483,7 @@ pub(crate) fn parse_command_tokens(cmd: &str) -> Vec<String> {
             match c {
                 '\'' => in_single = true,
                 '"' => in_double = true,
-                '\\' if !cfg!(windows) => {
+                '\\' if cli != CliKind::Cursor && !cfg!(windows) => {
                     if let Some(next) = chars.next() {
                         current.push(next);
                     }
@@ -460,7 +504,7 @@ pub(crate) fn parse_command_tokens(cmd: &str) -> Vec<String> {
 }
 
 pub(crate) fn is_owned_statusline_command(cmd: &str, cli: CliKind, env: &dyn RuntimeEnv) -> bool {
-    let tokens = parse_command_tokens(cmd);
+    let tokens = parse_command_tokens(cmd, cli);
     let Some(exe) = tokens.first() else {
         return false;
     };
@@ -496,7 +540,7 @@ fn patch_json_settings(
         _ => Map::new(),
     };
 
-    let command = format_statusline_command(cli, bin_str);
+    let command = format_statusline_command(cli, bin_str)?;
     let status_line = match cli {
         CliKind::Agy => json!({
             "type": "command",
@@ -510,6 +554,17 @@ fn patch_json_settings(
             "command": command,
             "padding": 0
         }),
+        CliKind::Cursor => {
+            let mut hook = root
+                .get("statusLine")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            hook.insert("type".to_string(), json!("command"));
+            hook.insert("command".to_string(), json!(command));
+            hook.entry("padding").or_insert(json!(0));
+            Value::Object(hook)
+        }
         CliKind::Gemini | CliKind::Codex => unreachable!(),
     };
 
@@ -696,7 +751,7 @@ pub fn run_uninstall<W: Write, E: Write>(
 
         let updated = match cli {
             CliKind::Codex => unpatch_codex_toml(&existing),
-            CliKind::Agy | CliKind::Claude | CliKind::Gemini => {
+            CliKind::Agy | CliKind::Claude | CliKind::Gemini | CliKind::Cursor => {
                 unpatch_json_settings(&existing, cli, env)
             }
         };

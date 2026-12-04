@@ -24,6 +24,7 @@ const SENSITIVE_KEYS: &[&str] = &[
     "conversationId",
     "session_id",
     "sessionId",
+    "session_name",
     "thread_id",
     "threadId",
 ];
@@ -97,6 +98,13 @@ pub fn sanitize_payload(raw: &str, env: &dyn RuntimeEnv) -> Result<Value, String
 
     let ctx = build_redact_context(&value, env);
     redact_value(&mut value, None, false, &ctx);
+    if let Some(name) = value
+        .get_mut("worktree")
+        .and_then(|worktree| worktree.get_mut("name"))
+        .filter(|name| !name.is_null())
+    {
+        *name = Value::String("<redacted>".to_string());
+    }
     Ok(value)
 }
 
@@ -189,6 +197,12 @@ fn collect_path_candidates(
                 push_path(p);
             }
         }
+    }
+
+    if let Some(worktree) = obj.get("worktree").and_then(Value::as_object)
+        && let Some(path) = worktree.get("path").and_then(Value::as_str)
+    {
+        push_path(path);
     }
 }
 

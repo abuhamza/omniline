@@ -51,7 +51,7 @@ fn preset_list_and_apply_support_all_five_builtin_presets_and_external_toml() {
         );
     }
 
-    // Apply every built-in preset and verify preview renders across all 4 CLIs
+    // Apply every built-in preset and verify preview renders across all supported CLIs.
     for name in ["default", "compact", "powerline", "minimal", "developer"] {
         let applied = run_cli(&["preset", "apply", name], "", &env);
         assert_eq!(
@@ -67,9 +67,9 @@ fn preset_list_and_apply_support_all_five_builtin_presets_and_external_toml() {
             prev.stderr
         );
         let plain = strip_ansi(&prev.stdout);
-        for cli in ["agy", "claude", "gemini", "codex"] {
+        for cli in omniline::preview::ALL_CLIS {
             assert!(
-                plain.contains(cli),
+                plain.contains(&format!("=== {cli} ===")),
                 "preview for preset {name} missing {cli}: {plain}"
             );
         }
@@ -112,7 +112,7 @@ lines = [["cli", "model"]]
 }
 
 #[test]
-fn preview_respects_narrow_width_across_all_four_clis() {
+fn preview_respects_narrow_width_across_all_clis() {
     let env = TestEnv::new();
     let res = run_cli(&["preview", "--width", "50"], "", &env);
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);

@@ -10,6 +10,103 @@ fn create_fake_bin(dir: &std::path::Path, name: &str) {
 }
 
 #[test]
+fn cursor_install_detects_the_cli_and_rolls_back_an_existing_hook() {
+    let bin_dir = tempfile::TempDir::new().expect("bin temp dir");
+    let spaced_dir = bin_dir.path().join("agent owner's tools");
+    for bin in ["omniline", "cursor", "agent"] {
+        create_fake_bin(&spaced_dir, bin);
+    }
+    let binary = spaced_dir.join("omniline");
+    let env = TestEnv::new()
+        .with_var("PATH", spaced_dir.to_str().unwrap())
+        .with_binary(&binary);
+    env.set_now_unix(1_800_000_000);
+
+    let config_dir = env.home_dir().unwrap().join(".cursor");
+    std::fs::create_dir(&config_dir).unwrap();
+    let config_path = config_dir.join("cli-config.json");
+    let undetected = run_cli(&["install", "--all"], "", &env);
+    assert!(undetected.stdout.contains("No supported CLIs detected"));
+    assert!(!config_path.exists());
+
+    create_fake_bin(&spaced_dir, "cursor-agent");
+    let original = r#"{"model":"auto","statusLine":{"type":"command","command":"old-statusline","padding":1,"timeoutMs":3500}}"#;
+    std::fs::write(&config_path, original).unwrap();
+    let dry_run = run_cli(&["install", "--all", "--dry-run"], "", &env);
+    assert_eq!(dry_run.code, 0, "stderr: {}", dry_run.stderr);
+    assert!(dry_run.stdout.contains("[cursor] would update"));
+    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), original);
+
+    let install = run_cli(&["install"], "cursor\n", &env);
+    assert_eq!(install.code, 0, "stderr: {}", install.stderr);
+    assert!(install.stdout.contains("[cursor] installed"));
+    let installed = std::fs::read_to_string(&config_path).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&installed).unwrap();
+    assert_eq!(json["model"], "auto");
+    assert_eq!(json["statusLine"]["type"], "command");
+    assert_eq!(json["statusLine"]["padding"], 1);
+    assert_eq!(json["statusLine"]["timeoutMs"], 3500);
+    assert_eq!(
+        json["statusLine"]["command"],
+        format!("\"{}\" render --cli cursor", binary.display())
+    );
+    let backup = config_dir.join("cli-config.json.omniline-backup-1800000000.bak");
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), original);
+
+    let reinstall = run_cli(&["install", "--cli", "cursor"], "", &env);
+    assert_eq!(reinstall.code, 0, "stderr: {}", reinstall.stderr);
+    assert!(reinstall.stdout.contains("[cursor] unchanged"));
+    let doctor = run_cli(&["doctor"], "", &env);
+    assert_eq!(doctor.code, 0, "stderr: {}", doctor.stderr);
+    assert!(doctor.stdout.contains("cli cursor: ok"));
+    assert!(doctor.stdout.contains("5/5 CLIs rendered"));
+
+    let uninstall = run_cli(&["uninstall", "--cli", "cursor"], "", &env);
+    assert_eq!(uninstall.code, 0, "stderr: {}", uninstall.stderr);
+    let removed: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    assert_eq!(removed, serde_json::json!({"model": "auto"}));
+
+    let restore = run_cli(
+        &["uninstall", "--cli", "cursor", "--restore-backup"],
+        "",
+        &env,
+    );
+    assert_eq!(restore.code, 0, "stderr: {}", restore.stderr);
+    let uninstall_other = run_cli(&["uninstall", "--cli", "cursor"], "", &env);
+    assert_eq!(
+        uninstall_other.code, 0,
+        "stderr: {}",
+        uninstall_other.stderr
+    );
+    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), original);
+}
+
+#[test]
+fn cursor_install_resolves_explicit_and_xdg_config_paths() {
+    let root = tempfile::TempDir::new().unwrap();
+    let override_dir = root.path().join("cursor-config");
+    let xdg_dir = root.path().join("xdg");
+
+    for (configured, expected) in [
+        (
+            override_dir.to_str().unwrap(),
+            override_dir.join("cli-config.json"),
+        ),
+        ("  ", xdg_dir.join("cursor").join("cli-config.json")),
+    ] {
+        let env = TestEnv::new()
+            .with_binary("omniline")
+            .with_var("CURSOR_CONFIG_DIR", configured)
+            .with_var("XDG_CONFIG_HOME", xdg_dir.to_str().unwrap());
+        let install = run_cli(&["install", "--cli", "cursor"], "", &env);
+        assert_eq!(install.code, 0, "stderr: {}", install.stderr);
+        assert!(expected.is_file(), "{}", expected.display());
+        assert!(!env.home_dir().unwrap().join(".cursor").exists());
+    }
+}
+
+#[test]
 fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_idempotent() {
     let bin_dir = tempfile::TempDir::new().expect("bin temp dir");
     for bin in ["agy", "claude", "gemini", "codex", "omniline"] {

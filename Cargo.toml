@@ -2,7 +2,7 @@
 name = "omniline"
 version = "0.4.0"
 edition = "2024"
-description = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI"
+description = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, Codex CLI, and Cursor Agent"
 license = "MIT"
 repository = "https://github.com/abuhamza/omniline"
 readme = "README.md"
