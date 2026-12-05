@@ -314,6 +314,8 @@
       padding: 2px 7px;
       border-radius: 3px;
       flex: none;
+      min-width: 9ch;
+      text-align: center;
       background: var(--color-well);
       color: var(--color-ink-muted);
       border: 1px solid var(--color-bezel);
@@ -376,22 +378,23 @@
     }
 
     /* Inline widget glossary readout */
+    /* The readout keeps one height for every widget: all descriptions share
+       one grid cell, so the tallest sizes it and hovering never shifts the deck. */
     .signal-readout {
       background: var(--color-bay);
       border: 1px solid var(--color-bezel);
       border-radius: var(--radius-md);
       padding: 10px 14px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
       gap: 8px 16px;
       font-size: 0.88rem;
     }
 
     .signal-body {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
       align-items: baseline;
       gap: 6px 10px;
       min-width: 0;
@@ -405,13 +408,21 @@
       background: var(--color-amber);
       padding: 1px 7px;
       border-radius: 3px;
+      min-width: calc(11ch + 14px);
     }
 
+    .signal-desc-stack { display: grid; }
+
+    .signal-desc-stack > span { grid-area: 1 / 1; }
+
     .signal-desc { color: var(--color-ink); }
+
+    .signal-ghost { visibility: hidden; }
 
     .sample-tag {
       font-family: var(--font-mono);
       font-size: 0.72rem;
+      line-height: 1.75;
       color: var(--color-ink-muted);
       white-space: nowrap;
     }
@@ -446,6 +457,12 @@
 
     .hero-lead strong { color: var(--color-ink); font-weight: 600; }
 
+    .hero-lead code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--color-ink);
+    }
+
     .toml-panel {
       background: var(--color-bay);
       border: 1px solid var(--color-bezel);
@@ -478,6 +495,12 @@
       color: #CBD5E1;
       overflow-x: auto;
       flex: 1;
+    }
+
+    /* Wrapped lines hang under their opening bracket instead of column 0. */
+    .toml-code > div {
+      padding-left: 4ch;
+      text-indent: -4ch;
     }
 
     .toml-key { color: #93C5FD; }
@@ -617,6 +640,16 @@
       background: var(--color-amber-hover);
       border-color: var(--color-amber-hover);
     }
+
+    /* Idle and copied labels share one cell so the button keeps its width. */
+    .btn-label { display: inline-grid; }
+
+    .btn-label > span { grid-area: 1 / 1; }
+
+    .btn-label .label-done,
+    .is-copied .btn-label .label-idle { visibility: hidden; }
+
+    .is-copied .btn-label .label-done { visibility: visible; }
 
     .btn-primary.is-copied {
       background: var(--color-tally-ok);
@@ -770,6 +803,9 @@
       font-size: 0.84rem;
       line-height: 1.8;
       font-variant-numeric: tabular-nums;
+      display: grid;
+      grid-template-rows: repeat(2, minmax(30px, auto));
+      row-gap: 6px;
       transition: width 220ms var(--ease-tally);
     }
 
@@ -780,8 +816,6 @@
       overflow: hidden;
       min-height: 30px;
     }
-
-    .sim-line + .sim-line { margin-top: 6px; }
 
     .sim-seg {
       display: inline-flex;
@@ -1086,6 +1120,8 @@
       .rack-header { flex-wrap: wrap; gap: 10px 16px; }
       .rack-nav { gap: 6px 12px; font-size: 0.84rem; }
       .multiview-grid { grid-template-columns: 1fr; }
+      .signal-readout { grid-template-columns: minmax(0, 1fr); }
+      .toml-code { line-height: 2.1; }
       .monitor-bay.is-aux { grid-template-columns: minmax(0, 1fr); }
       .install-row { grid-template-columns: 1fr; }
       .btn-primary { width: 100%; }
@@ -1256,10 +1292,12 @@
               </button>
             </div>
 
-            <div class="signal-readout" aria-live="polite">
-              <div class="signal-body">
+            <div class="signal-readout">
+              <div class="signal-body" aria-live="polite">
                 <span class="signal-key" id="readout-key">quota</span>
-                <span class="signal-desc" id="readout-desc">Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.</span>
+                <span class="signal-desc-stack" id="readout-stack">
+                  <span class="signal-desc" id="readout-desc">Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.</span>
+                </span>
               </div>
               <span class="sample-tag">Sample session telemetry</span>
             </div>
@@ -1324,7 +1362,7 @@
                 <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
                 <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
               </svg>
-              <span id="copy-install-label">Copy Command</span>
+              <span class="btn-label"><span class="label-idle">Copy Command</span><span class="label-done" aria-hidden="true">Copied</span></span>
             </button>
           </div>
 
@@ -1415,7 +1453,7 @@ omniline doctor</code></pre>
                 <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
                 <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
               </svg>
-              <span id="copy-setup-label">Copy Setup Sequence</span>
+              <span class="btn-label"><span class="label-idle">Copy Setup Sequence</span><span class="label-done" aria-hidden="true">Copied</span></span>
             </button>
           </div>
         </div>
@@ -1541,7 +1579,7 @@ omniline doctor</code></pre>
         mode: "Session mode the CLI reports, such as Antigravity's cycle mode or Cursor's auto-run.",
         agent_state: "Live execution state (Thinking, Executing, Running); hides automatically when idle.",
         quota: "Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.",
-        context_bar: "Visual context window meter with configurable warn_threshold (default 80%) and 1M-window awareness. Cursor supplies an estimate, marked with ~.",
+        context_bar: "Visual context window meter that adds a compact warning past warn_threshold (default 80%) or 200k tokens. Cursor supplies an estimate, marked with ~.",
         tokens: "Session input, output, and cached token totals formatted compactly with tabular numerals.",
         cost: "Cumulative session USD cost when reported by the host CLI.",
         git_branch: "Current Git branch with ahead/behind tracking, cached locally by TTL to avoid blocking renders.",
@@ -1704,6 +1742,14 @@ omniline doctor</code></pre>
       var readoutKey = document.getElementById("readout-key");
       var readoutDesc = document.getElementById("readout-desc");
       var traceNodes = Array.prototype.slice.call(document.querySelectorAll("[data-seg]"));
+      var readoutStack = document.getElementById("readout-stack");
+      Object.keys(WIDGET_INFO).forEach(function (key) {
+        var ghost = document.createElement("span");
+        ghost.className = "signal-ghost";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.textContent = WIDGET_INFO[key];
+        readoutStack.appendChild(ghost);
+      });
 
       function traceSegment(seg) {
         if (!seg || !WIDGET_INFO[seg]) return;
@@ -1766,14 +1812,13 @@ omniline doctor</code></pre>
       });
       selectChannel("shell");
 
-      function copyText(text, btn, labelEl, idleText) {
+      function copyText(text, btn) {
         var done = function () {
           btn.classList.add("is-copied");
-          labelEl.textContent = "Copied";
           copyStatus.textContent = "Copied to clipboard.";
           setTimeout(function () {
             btn.classList.remove("is-copied");
-            labelEl.textContent = idleText;
+            copyStatus.textContent = "";
           }, 1600);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1798,16 +1843,14 @@ omniline doctor</code></pre>
       }
 
       var copyInstallBtn = document.getElementById("copy-install-btn");
-      var copyInstallLabel = document.getElementById("copy-install-label");
       copyInstallBtn.addEventListener("click", function () {
-        copyText(installCmd.textContent, copyInstallBtn, copyInstallLabel, "Copy Command");
+        copyText(installCmd.textContent, copyInstallBtn);
       });
 
       var copySetupBtn = document.getElementById("copy-setup-btn");
-      var copySetupLabel = document.getElementById("copy-setup-label");
       var setupCmd = document.getElementById("setup-cmd");
       copySetupBtn.addEventListener("click", function () {
-        copyText(setupCmd.textContent, copySetupBtn, copySetupLabel, "Copy Setup Sequence");
+        copyText(setupCmd.textContent, copySetupBtn);
       });
 
       // Live Theme / Style / Width Workbench

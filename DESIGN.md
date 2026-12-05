@@ -281,6 +281,7 @@ Every component feels tactile, flat, and instrument-grade: crisp `1px` borders, 
 - Gemini CLI sits below the `2×2` grid as a full-width `AUX IN` bay (`.monitor-bay.is-aux`, `grid-column: 1 / -1`) labelled `PIPE ONLY`, with its screen and piped `omniline render --cli gemini` line side by side on one row (stacked below `720px`). The aux position states the integration gap structurally instead of granting Gemini an equal native channel.
 - Clicking a bay promotes it to `ON AIR` (`#1F242B` fill, `#F59E0B` border, `#10B981` tally pill) while dimming peers to `STANDBY`.
 - Hovering, focusing, or clicking any `config.toml` widget token (`.toml-token`) or UMD segment highlights all matching `data-seg` elements across all four bays in solid Signal Amber (`#F59E0B`) with `#121417` ink and updates the `aria-live="polite"` inline signal readout strip beneath the grid.
+- The readout never changes height while tracing: every widget description is rendered into one grid cell (hidden copies are `visibility: hidden` and `aria-hidden`), so the tallest sizes the strip at any width, and the key badge holds `11ch`. The copy buttons stack their idle and `Copied` labels the same way, and the workbench terminal frame always reserves two rows, so no hover, trace, copy, or feed switch moves surrounding layout.
 
 ## Do's and Don'ts
 
