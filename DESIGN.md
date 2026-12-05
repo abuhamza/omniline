@@ -205,7 +205,7 @@ A matte charcoal-slate neutral chassis punctuated by two hardware tally signals�
 
 The page sits inside a centered single-column rack chassis (`max-width: 1360px`) with `32px` horizontal padding on desktop, dropping to `16px` at `720px` and below. Above the fold, the console deck combines an asymmetric upper grid (`1.15fr` multiviewer column to `0.85fr` headline and `config.toml` column, `22px` gap) over a full-width install bay (`16px` vertical deck gap). Inside the left column, four CLI monitor bays form a `2×2` grid (`12px` gap) above an inline signal readout bar.
 
-Below the fold, each major passage is separated by a `1px solid` Machined Bezel top rule with generous top-heavy rhythm (`56px` margin-top and `56px` padding-top on desktop; `40px` on mobile) and a compact `20px` gap below section headers so headings bind tightly to their content. The TUI editor section uses a `1.35fr 0.65fr` asymmetric split (`24px` gap) pairing the real screenshot with the four-command setup panel.
+Below the fold, each major passage is separated by a `1px solid` Machined Bezel top rule with generous top-heavy rhythm (`56px` margin-top and `56px` padding-top on desktop; `40px` on mobile) and a compact `20px` gap below section headers so headings bind tightly to their content. The TUI editor section uses a `1.35fr 0.65fr` asymmetric split (`24px` gap) pairing the real terminal recording with the four-command setup panel. Section order below the fold: workbench, editor, maintenance patch bay (`#maintain`), protocol matrix.
 
 Spacing follows a five-step scale: `6px` (`xs`), `12px` (`sm`), `18px` (`md`), `28px` (`lg`), and `56px` (`xl`). Two responsive breakpoints govern layout shifts:
 - **Tablet (`max-width: 1120px`):** Stacks `.upper-deck` and `.editor-grid` to a single column, promotes the headline and `config.toml` column above the multiviewer (`order: -1`), and resets the workbench width slider's `margin-left: auto`.
@@ -260,6 +260,14 @@ Every component feels tactile, flat, and instrument-grade: crisp `1px` borders, 
 - **Border:** `1px solid #2C333C` standard; `1px solid #3B4451` on the primary install bay; `1px solid #F59E0B` on active monitor bay.
 - **Internal Padding:** `13px 14px` on monitor bays, `16px 20px` on the install bay, `18px`–`20px` on setup and workbench panels.
 
+### Demo Recording
+- The editor section's figure plays `images/demo.mp4` (re-recorded from `docs/demo.tape` with `vhs`) inside the standard `editor-frame`, with native `controls`, `muted`, `loop`, `playsinline`, `preload="metadata"`, and the `images/demo-poster.webp` editor frame as poster. A fixed `aspect-ratio: 1200 / 640` on a `#0D1014` well prevents layout shift.
+- Playback starts only while at least 40% of the video is in view and never under `prefers-reduced-motion: reduce`; a viewer's own pause is respected for the rest of the visit.
+
+### Patch Bay (Maintenance List)
+- The `#maintain` section is a single `rack bay` (`#1B1F24`, `8px` corners) holding a `<dl>` of rows separated by `1px solid #2C333C` rules: a `Barlow Condensed` Title-voice label (`1.45rem`, Peak White), a recessed `#0D1014` command well in `JetBrains Mono` (`0.82rem`, On-Air Emerald, like the protocol table's wiring commands), and Cool Slate prose capped at `62ch`.
+- Columns are `9rem | minmax(0, 25rem) | 1fr` on desktop, `9rem | 1fr` with prose under the command below `1120px`, and a single stacked column below `720px`. Rows top-align, with prose nudged `4px` to sit on the command's first text line.
+
 ### Inputs / Fields
 - **Style:** Native range slider (`input[type="range"]`, `150px` width) styled with `accent-color: #F59E0B` paired with a tabular monospace column readout (`min-width: 70px`, right-aligned, `#F59E0B`).
 - **Focus:** Inherits global `2px solid #F59E0B` `:focus-visible` ring with `2px` offset.
@@ -269,7 +277,8 @@ Every component feels tactile, flat, and instrument-grade: crisp `1px` borders, 
 - **States & Mobile:** Links rest in Cool Slate Ink (`#9AA8BA`) without underlines and brighten to Peak White (`#FFFFFF`) on hover. Below `720px`, the header wraps cleanly with tightened `12px` nav gaps and `0.84rem` link text.
 
 ### Signature Component: Multiviewer Monitor Bay & Traceable Config
-- Four interactive `<button>` monitor bays represent live feeds for Antigravity (`agy`), Claude Code, Codex CLI, and Gemini CLI. Each bay stacks a monospace channel/tally bar, a recessed `#0D1014` UMD screen with semantic telemetry segments, and a bottom wiring-command line.
+- Four interactive `<button>` monitor bays (`CH 01`–`CH 04`) represent the natively wired feeds: Antigravity (`agy`), Claude Code, Codex CLI, and Cursor Agent. Each bay stacks a monospace channel/tally bar, a recessed `#0D1014` UMD screen with semantic telemetry segments, and a bottom wiring-command line.
+- Gemini CLI sits below the `2×2` grid as a full-width `AUX IN` bay (`.monitor-bay.is-aux`, `grid-column: 1 / -1`) labelled `PIPE ONLY`, with its screen and piped `omniline render --cli gemini` line side by side on one row (stacked below `720px`). The aux position states the integration gap structurally instead of granting Gemini an equal native channel.
 - Clicking a bay promotes it to `ON AIR` (`#1F242B` fill, `#F59E0B` border, `#10B981` tally pill) while dimming peers to `STANDBY`.
 - Hovering, focusing, or clicking any `config.toml` widget token (`.toml-token`) or UMD segment highlights all matching `data-seg` elements across all four bays in solid Signal Amber (`#F59E0B`) with `#121417` ink and updates the `aria-live="polite"` inline signal readout strip beneath the grid.
 
