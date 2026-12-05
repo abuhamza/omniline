@@ -1061,6 +1061,15 @@
       overflow-wrap: anywhere;
     }
 
+    .patch-cmd a { text-decoration: none; }
+
+    .patch-cmd a code { transition: color 160ms var(--ease-tally), border-color 160ms var(--ease-tally); }
+
+    .patch-cmd a:hover code {
+      color: var(--color-amber);
+      border-color: var(--color-amber);
+    }
+
     .patch-desc {
       padding-top: 4px;
       font-size: 0.92rem;
@@ -1496,6 +1505,11 @@ omniline doctor</code></pre>
               <dt>Roll back</dt>
               <dd class="patch-cmd"><code>omniline uninstall --cli claude --restore-backup --dry-run</code></dd>
               <dd class="patch-desc">Removes the Omniline hook. <code>--restore-backup</code> brings back the full settings file saved at install, so preview it first: it replaces any changes made since.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Reference</dt>
+              <dd class="patch-cmd"><a href="https://github.com/{{REPO}}/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a></dd>
+              <dd class="patch-desc">Every <code>config.toml</code> key, widget option, default, per-CLI override, and custom widget setting, with the data each CLI supplies. CI checks it against the code.</dd>
             </div>
           </dl>
         </div>

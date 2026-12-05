@@ -115,7 +115,7 @@ Open a new shell if your current session has already loaded its completion confi
 
 ## Customize
 
-The default config lives at `~/.config/omniline/config.toml` on macOS and Linux, or `%APPDATA%\omniline\config.toml` on Windows. Set `XDG_CONFIG_HOME` to use a different config root. Widgets hide when their telemetry is unavailable, and previews can simulate narrower terminal widths.
+The default config lives at `~/.config/omniline/config.toml` on macOS and Linux, or `%APPDATA%\omniline\config.toml` on Windows. Set `XDG_CONFIG_HOME` to use a different config root. Widgets hide when their telemetry is unavailable, and previews can simulate narrower terminal widths. The [configuration reference](docs/configuration.md) lists every key, widget option, and default.
 
 ```toml
 theme = "catppuccin"
