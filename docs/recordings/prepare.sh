@@ -10,7 +10,7 @@ if [[ ! -x "$bin" ]]; then
 fi
 
 mkdir "$scratch"
-mkdir -p "$scratch"/{tools,config,cache,sample-app,docs/images}
+mkdir -p "$scratch"/{tools,config,cache,cursor-config,sample-app,docs/images}
 install -m 755 "$bin" "$scratch/tools/omniline"
 XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" "$bin" init
 sed -i 's/^theme = .*/theme = "catppuccin"/' "$scratch/config/omniline/config.toml"
@@ -47,8 +47,12 @@ SETTINGS
 cat > "$scratch/agy.json" <<'SETTINGS'
 {"statusLine":{"type":"command","command":"/tmp/omniline-demo/tools/omniline render --cli agy","padding":0,"enabled":true,"stack_with_default":false}}
 SETTINGS
+cat > "$scratch/cursor-config/cli-config.json" <<'SETTINGS'
+{"statusLine":{"type":"command","command":"/tmp/omniline-demo/tools/omniline render --cli cursor --config /tmp/omniline-demo/config/omniline/config.toml","padding":0}}
+SETTINGS
 cat > "$scratch/environment.sh" <<'SHELL'
 export PATH="/tmp/omniline-demo/tools:$PATH"
+cursor_original_xdg_config=${XDG_CONFIG_HOME-}
 export XDG_CONFIG_HOME=/tmp/omniline-demo/config XDG_CACHE_HOME=/tmp/omniline-demo/cache
 export PS1='$ '
 unset PROMPT_COMMAND
@@ -72,4 +76,15 @@ agy() {
   command agy --settings /tmp/omniline-demo/agy.json --log-file /tmp/omniline-demo/agy.log \
     --mode auto --model claude-sonnet-5-5-low
 }
+
+cursor-agent() (
+  # Cursor looks up its existing sign-in through the original XDG config path.
+  if [[ -n "$cursor_original_xdg_config" ]]; then
+    export XDG_CONFIG_HOME="$cursor_original_xdg_config"
+  else
+    unset XDG_CONFIG_HOME
+  fi
+  export CURSOR_CONFIG_DIR=/tmp/omniline-demo/cursor-config
+  NO_OPEN_BROWSER=1 command cursor-agent --mode ask --sandbox enabled "$@"
+)
 SHELL

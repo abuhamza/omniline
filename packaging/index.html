@@ -1187,6 +1187,8 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
+      .demo-tab:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
       .chassis { padding: 0 16px; }
       .rack-header { flex-wrap: wrap; gap: 10px 16px; }
       .rack-nav { gap: 6px 12px; font-size: 0.84rem; }
@@ -1510,6 +1512,7 @@
               <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-claude" data-label="Claude Code summarizes the sample app README with Omniline below its prompt.">Claude Code</button>
               <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-codex" data-label="Codex summarizes the sample app README with Omniline in its footer.">Codex</button>
               <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-agy" data-label="Antigravity summarizes the sample app README with Omniline below its prompt.">Antigravity</button>
+              <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-cursor" data-label="Cursor Agent summarizes the sample app README with Omniline below its prompt.">Cursor Agent</button>
             </div>
               <button class="demo-toggle is-paused" id="demo-toggle" type="button" aria-label="Play recording" aria-controls="demo-video">
                 <svg class="icon icon-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z"/></svg>
@@ -1522,6 +1525,7 @@
               <span data-clip="session-claude" aria-hidden="true">A real Claude Code session in a sample repository. Every value is live.</span>
               <span data-clip="session-codex" aria-hidden="true">A real Codex session in a sample repository. Every value is live.</span>
               <span data-clip="session-agy" aria-hidden="true">A real Antigravity session in a sample repository. Every value is live.</span>
+              <span data-clip="session-cursor" aria-hidden="true">A real Cursor Agent session in a sample repository. Every value is live.</span>
             </figcaption>
           </figure>
 
