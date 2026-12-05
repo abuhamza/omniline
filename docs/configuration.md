@@ -96,13 +96,13 @@ A dash means the CLI does not report that data, so the widget hides there. The [
 | Widget | Claude Code | Antigravity | Codex CLI | Cursor Agent | Gemini (piped JSON) |
 | --- | --- | --- | --- | --- | --- |
 | `model` | yes | yes | yes | yes | yes |
-| `mode` | – | yes | yes | yes | – |
+| `mode` | – | yes | when reported | yes | – |
 | `agent_state` | – | yes | yes | – | – |
 | `tokens` | yes | yes | yes | – | when the payload has token totals |
 | `context_bar` | yes | yes | yes | estimate | when the payload has context usage |
 | `quota` | when Claude reports rate limits | yes | when Codex reports rate limits | – | – |
 | `cost` | yes | – | when reported | – | – |
-| `session_clock` | yes | from the session transcript | yes | from the session transcript | when the payload has session timing |
+| `session_clock` | yes | from the session transcript | yes | from the session transcript | when the payload has session timing or a transcript |
 | `cli` | yes | yes | yes | yes | yes |
 | `git_branch`, `git_diff`, `repo`, `worktree`, `cwd` | local Git and working directory, for every CLI |
 

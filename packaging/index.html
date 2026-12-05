@@ -1589,7 +1589,7 @@ omniline doctor</code></pre>
 
       var WIDGET_INFO = {
         cli: "Identifies the active AI coding CLI (agy, claude, codex, cursor, or gemini) when sharing one terminal layout.",
-        model: "Active model identifier and reasoning effort reported by the CLI payload or local session log.",
+        model: "Active model and reasoning effort reported by the CLI.",
         mode: "Session mode the CLI reports, such as Antigravity's cycle mode or Cursor's auto-run.",
         agent_state: "Live execution state (Thinking, Executing, Running); hides automatically when idle.",
         quota: "Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.",
@@ -1598,7 +1598,7 @@ omniline doctor</code></pre>
         cost: "Cumulative session USD cost when reported by the host CLI.",
         git_branch: "Current Git branch with ahead/behind tracking, cached locally by TTL to avoid blocking renders.",
         git_diff: "Staged and unstaged line deltas (+added -removed) computed from the active workspace.",
-        repo: "Repository name and linked Git worktree identifier, truncated first on narrow panes."
+        repo: "Repository name, plus the linked worktree when you are inside one."
       };
 
       var INSTALL_CHANNELS = {
@@ -1653,14 +1653,14 @@ omniline doctor</code></pre>
           [
             { text: "agy", role: "c1", minCols: 50 },
             { text: "gemini-2.5-pro", role: "c2", minCols: 50 },
-            { text: "Executing", role: "c3", minCols: 50 },
-            { text: "quota 62% 1h14m", role: "c6", minCols: 56 },
+            { text: "Executing", role: "c3", minCols: 56 },
+            { text: "quota 62% 1h14m", role: "c6", minCols: 50 },
             { text: "ctx 78% [======--]", role: "c5", minCols: 50 }
           ],
           [
             { text: "main", role: "c4", minCols: 50 },
-            { text: "+42 -9", role: "c3", minCols: 64 },
-            { text: "worktree/omniline", role: "fg", minCols: 80 }
+            { text: "+42 -9", role: "c3", minCols: 80 },
+            { text: "worktree/omniline", role: "fg", minCols: 64 }
           ]
         ],
         claude: [
@@ -1673,18 +1673,18 @@ omniline doctor</code></pre>
           ],
           [
             { text: "feat/repos", role: "c4", minCols: 50 },
-            { text: "+18 -3", role: "c3", minCols: 64 },
-            { text: "quota 48% 2h05m", role: "c6", minCols: 76 }
+            { text: "+18 -3", role: "c3", minCols: 76 },
+            { text: "quota 48% 2h05m", role: "c6", minCols: 50 }
           ]
         ],
         codex: [
           [
             { text: "codex", role: "c1", minCols: 50 },
             { text: "gpt-5.2 (med)", role: "c2", minCols: 50 },
-            { text: "Running", role: "c3", minCols: 56 },
-            { text: "48k tok", role: "fg", minCols: 74 },
+            { text: "Running", role: "c3", minCols: 74 },
+            { text: "48k tok", role: "fg", minCols: 84 },
             { text: "ctx 41%", role: "c5", minCols: 50 },
-            { text: "main", role: "c4", minCols: 84 }
+            { text: "main", role: "c4", minCols: 56 }
           ]
         ],
         cursor: [
@@ -1696,8 +1696,8 @@ omniline doctor</code></pre>
           ],
           [
             { text: "feat/v1", role: "c4", minCols: 50 },
-            { text: "+42 -7", role: "c3", minCols: 64 },
-            { text: "omniline", role: "fg", minCols: 80 }
+            { text: "+42 -7", role: "c3", minCols: 80 },
+            { text: "omniline", role: "fg", minCols: 64 }
           ]
         ],
         gemini: [
