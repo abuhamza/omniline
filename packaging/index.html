@@ -1456,7 +1456,7 @@
 
         <div class="editor-grid">
           <figure class="editor-frame">
-            <figcaption class="demo-picker" id="demo-picker" hidden>
+            <figcaption class="demo-picker" id="demo-picker">
               <label for="demo-recording">Recording</label>
               <select id="demo-recording" aria-controls="demo-video">
                 <option value="demo" data-label="Omniline preview and interactive configuration with built-in sample sessions." selected>Sample demo</option>
@@ -1465,7 +1465,7 @@
                 <option value="session-agy" data-label="Antigravity summarizes the sample app README with Omniline below its prompt.">Antigravity</option>
               </select>
             </figcaption>
-            <video id="demo-video" width="1200" height="640" controls muted playsinline preload="metadata" src="images/demo.mp4" poster="images/demo-poster.webp" aria-label="Omniline preview and interactive configuration with built-in sample sessions."></video>
+            <video id="demo-video" width="1200" height="640" controls muted loop playsinline preload="metadata" src="images/demo.mp4" poster="images/demo-poster.webp" aria-label="Omniline preview and interactive configuration with built-in sample sessions."></video>
           </figure>
 
           <div class="setup-panel">
@@ -1731,17 +1731,48 @@ omniline doctor</code></pre>
         ]
       };
 
+      // Demo recording: play while visible unless reduced motion is requested.
       var demoVideo = document.getElementById("demo-video");
       var demoRecording = document.getElementById("demo-recording");
+      var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      var userPaused = false;
+      var autoPausing = false;
+      if (demoVideo) {
+        // pause() dispatches its event asynchronously, so the marker is
+        // cleared here rather than right after the call.
+        demoVideo.addEventListener("pause", function () {
+          if (autoPausing) autoPausing = false;
+          else userPaused = true;
+        });
+        demoVideo.addEventListener("play", function () {
+          userPaused = false;
+        });
+        if ("IntersectionObserver" in window && !reduceMotion.matches) {
+          new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting && !userPaused) {
+                demoVideo.play().catch(function () {});
+              } else if (!entry.isIntersecting && !demoVideo.paused) {
+                autoPausing = true;
+                demoVideo.pause();
+              }
+            });
+          }, { threshold: 0.4 }).observe(demoVideo);
+        }
+      }
       if (demoVideo && demoRecording) {
         demoRecording.addEventListener("change", function () {
           var selected = demoRecording.selectedOptions[0];
           var file = "images/" + selected.value;
+          var keepPlaying = !demoVideo.paused;
           demoVideo.poster = file + "-poster.webp";
           demoVideo.setAttribute("aria-label", selected.dataset.label);
           demoVideo.src = file + ".mp4";
+          if (keepPlaying) {
+            autoPausing = true;
+            demoVideo.play().catch(function () {});
+          }
         });
-        document.getElementById("demo-picker").hidden = false;
       }
 
       // Multiviewer bay selection
