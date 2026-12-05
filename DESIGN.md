@@ -282,6 +282,7 @@ Every component feels tactile, flat, and instrument-grade: crisp `1px` borders, 
 - Clicking a bay promotes it to `ON AIR` (`#1F242B` fill, `#F59E0B` border, `#10B981` tally pill) while dimming peers to `STANDBY`.
 - Hovering, focusing, or clicking any `config.toml` widget token (`.toml-token`) or UMD segment highlights all matching `data-seg` elements across all four bays in solid Signal Amber (`#F59E0B`) with `#121417` ink and updates the `aria-live="polite"` inline signal readout strip beneath the grid.
 - The readout never changes height while tracing: every widget description is rendered into one grid cell (hidden copies are `visibility: hidden` and `aria-hidden`), so the tallest sizes the strip at any width, and the key badge holds `11ch`. The copy buttons stack their idle and `Copied` labels the same way, and the workbench terminal frame always reserves two rows, so no hover, trace, copy, or feed switch moves surrounding layout.
+- The editor recording uses install-tab styling for its four clips (sample demo plus real Claude Code, Codex, and Antigravity sessions) and its own play/pause button instead of native video controls, so the control bar never covers the statusline rows the clips exist to show. Clips autoplay muted while visible, never under `prefers-reduced-motion`, and the caption stack shares one grid cell so switching keeps the frame height.
 
 ## Do's and Don'ts
 

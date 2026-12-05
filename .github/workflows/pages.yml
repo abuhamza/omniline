@@ -7,6 +7,8 @@ on:
       - "packaging/**"
       - "docs/images/demo.mp4"
       - "docs/images/demo-poster.webp"
+      - "docs/images/session-*.mp4"
+      - "docs/images/session-*-poster.webp"
       - ".github/workflows/pages.yml"
   workflow_call:
   workflow_dispatch:

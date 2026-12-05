@@ -554,7 +554,8 @@
       gap: 6px;
     }
 
-    .install-tab {
+    .install-tab,
+    .demo-tab {
       appearance: none;
       background: var(--color-well);
       color: var(--color-ink-muted);
@@ -569,12 +570,14 @@
       transition: border-color 180ms var(--ease-tally), color 180ms var(--ease-tally), background-color 180ms var(--ease-tally);
     }
 
-    .install-tab:hover {
+    .install-tab:hover,
+    .demo-tab:hover {
       color: #FFFFFF;
       border-color: var(--color-bezel-strong);
     }
 
-    .install-tab[aria-selected="true"] {
+    .install-tab[aria-selected="true"],
+    .demo-tab[aria-selected="true"] {
       background: var(--color-bay-active);
       color: #FFFFFF;
       border-color: var(--color-amber);
@@ -883,14 +886,67 @@
       background: var(--color-well);
     }
 
-    .editor-frame figcaption {
+    .demo-bar {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--color-bezel);
+    }
+
+    .demo-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .demo-toggle {
+      appearance: none;
+      flex: none;
+      margin-left: auto;
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      background: var(--color-well);
+      color: var(--color-ink);
+      border: 1px solid var(--color-bezel-strong);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 180ms var(--ease-tally), color 180ms var(--ease-tally);
+    }
+
+    .demo-toggle:hover {
+      color: #FFFFFF;
+      border-color: var(--color-amber);
+    }
+
+    .demo-toggle .icon { grid-area: 1 / 1; }
+    .demo-toggle .icon-play { visibility: hidden; }
+    .demo-toggle.is-paused .icon-play { visibility: visible; }
+    .demo-toggle.is-paused .icon-pause { visibility: hidden; }
+
+    .editor-frame video { cursor: pointer; }
+
+    .demo-caption {
+      display: grid;
       padding: 12px 16px;
       border-top: 1px solid var(--color-bezel);
       font-size: 0.88rem;
       color: var(--color-ink-muted);
     }
 
-    .editor-frame figcaption code {
+    /* Every caption shares one grid cell, so switching never changes the height. */
+    .demo-caption > span {
+      grid-area: 1 / 1;
+    }
+
+    .demo-caption > span:not(.is-active) {
+      visibility: hidden;
+    }
+
+    .demo-caption code {
       font-family: var(--font-mono);
       font-size: 0.86em;
       color: var(--color-ink);
@@ -1125,6 +1181,12 @@
     }
 
     @media (max-width: 720px) {
+      .demo-tabs {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
       .chassis { padding: 0 16px; }
       .rack-header { flex-wrap: wrap; gap: 10px 16px; }
       .rack-nav { gap: 6px 12px; font-size: 0.84rem; }
@@ -1442,10 +1504,25 @@
 
         <div class="editor-grid">
           <figure class="editor-frame">
-            <video id="demo-video" width="1200" height="640" controls muted loop playsinline preload="metadata" poster="images/demo-poster.webp" aria-label="Terminal recording: omniline preview renders the same config for Claude Code and Codex, then a compact Antigravity layout at 60 columns; omniline edit then switches the sample CLI, theme, and segment style with a live preview.">
-              <source src="images/demo.mp4" type="video/mp4">
-            </video>
-            <figcaption>Real terminal recording of <code>omniline preview</code> and <code>omniline edit</code> with built-in sample sessions. Plays on its own unless your system asks for reduced motion.</figcaption>
+            <div class="demo-bar">
+            <div class="demo-tabs" role="tablist" aria-label="Recording">
+              <button class="demo-tab" type="button" role="tab" aria-selected="true" aria-controls="demo-video" data-clip="demo" data-label="Omniline preview and interactive configuration with built-in sample sessions.">Sample demo</button>
+              <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-claude" data-label="Claude Code summarizes the sample app README with Omniline below its prompt.">Claude Code</button>
+              <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-codex" data-label="Codex summarizes the sample app README with Omniline in its footer.">Codex</button>
+              <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="demo-video" tabindex="-1" data-clip="session-agy" data-label="Antigravity summarizes the sample app README with Omniline below its prompt.">Antigravity</button>
+            </div>
+              <button class="demo-toggle is-paused" id="demo-toggle" type="button" aria-label="Play recording" aria-controls="demo-video">
+                <svg class="icon icon-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z"/></svg>
+                <svg class="icon icon-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.75" width="3" height="10.5" rx="0.75"/><rect x="9.5" y="2.75" width="3" height="10.5" rx="0.75"/></svg>
+              </button>
+            </div>
+            <video id="demo-video" width="1200" height="640" muted loop playsinline preload="metadata" src="images/demo.mp4" poster="images/demo-poster.webp" aria-label="Omniline preview and interactive configuration with built-in sample sessions."></video>
+            <figcaption class="demo-caption">
+              <span class="is-active" data-clip="demo"><code>omniline preview</code> and <code>omniline edit</code> with built-in sample sessions.</span>
+              <span data-clip="session-claude" aria-hidden="true">A real Claude Code session in a sample repository. Every value is live.</span>
+              <span data-clip="session-codex" aria-hidden="true">A real Codex session in a sample repository. Every value is live.</span>
+              <span data-clip="session-agy" aria-hidden="true">A real Antigravity session in a sample repository. Every value is live.</span>
+            </figcaption>
           </figure>
 
           <div class="setup-panel">
@@ -1714,9 +1791,9 @@ omniline doctor</code></pre>
       // Demo recording: play while visible unless reduced motion is requested.
       var demoVideo = document.getElementById("demo-video");
       var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      if (demoVideo && "IntersectionObserver" in window && !reduceMotion.matches) {
-        var userPaused = false;
-        var autoPausing = false;
+      var userPaused = false;
+      var autoPausing = false;
+      if (demoVideo) {
         // pause() dispatches its event asynchronously, so the marker is
         // cleared here rather than right after the call.
         demoVideo.addEventListener("pause", function () {
@@ -1726,16 +1803,74 @@ omniline doctor</code></pre>
         demoVideo.addEventListener("play", function () {
           userPaused = false;
         });
-        new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting && !userPaused) {
-              demoVideo.play().catch(function () {});
-            } else if (!entry.isIntersecting && !demoVideo.paused) {
-              autoPausing = true;
-              demoVideo.pause();
+        var demoToggle = document.getElementById("demo-toggle");
+        var syncToggle = function () {
+          var paused = demoVideo.paused;
+          demoToggle.classList.toggle("is-paused", paused);
+          demoToggle.setAttribute("aria-label", paused ? "Play recording" : "Pause recording");
+        };
+        demoVideo.addEventListener("play", syncToggle);
+        demoVideo.addEventListener("pause", syncToggle);
+        var togglePlayback = function () {
+          if (demoVideo.paused) demoVideo.play().catch(function () {});
+          else demoVideo.pause();
+        };
+        demoToggle.addEventListener("click", togglePlayback);
+        demoVideo.addEventListener("click", togglePlayback);
+        if ("IntersectionObserver" in window && !reduceMotion.matches) {
+          new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting && !userPaused) {
+                demoVideo.play().catch(function () {});
+              } else if (!entry.isIntersecting && !demoVideo.paused) {
+                autoPausing = true;
+                demoVideo.pause();
+              }
+            });
+          }, { threshold: 0.4 }).observe(demoVideo);
+        }
+      }
+      var demoTabs = Array.prototype.slice.call(document.querySelectorAll(".demo-tab"));
+      var demoCaptions = Array.prototype.slice.call(document.querySelectorAll(".demo-caption > span"));
+      function selectClip(tab) {
+        var clip = tab.getAttribute("data-clip");
+        if (tab.getAttribute("aria-selected") === "true") return;
+        demoTabs.forEach(function (t) {
+          var active = t === tab;
+          t.setAttribute("aria-selected", String(active));
+          t.setAttribute("tabindex", active ? "0" : "-1");
+        });
+        demoCaptions.forEach(function (c) {
+          var active = c.getAttribute("data-clip") === clip;
+          c.classList.toggle("is-active", active);
+          if (active) c.removeAttribute("aria-hidden");
+          else c.setAttribute("aria-hidden", "true");
+        });
+        var keepPlaying = !demoVideo.paused;
+        demoVideo.poster = "images/" + clip + "-poster.webp";
+        demoVideo.setAttribute("aria-label", tab.getAttribute("data-label"));
+        demoVideo.src = "images/" + clip + ".mp4";
+        if (keepPlaying) {
+          autoPausing = true;
+          demoVideo.play().catch(function () {});
+        }
+      }
+      if (demoVideo) {
+        demoTabs.forEach(function (tab, idx) {
+          tab.addEventListener("click", function () { selectClip(tab); });
+          tab.addEventListener("keydown", function (ev) {
+            var next = null;
+            if (ev.key === "ArrowRight") next = (idx + 1) % demoTabs.length;
+            else if (ev.key === "ArrowLeft") next = (idx - 1 + demoTabs.length) % demoTabs.length;
+            else if (ev.key === "Home") next = 0;
+            else if (ev.key === "End") next = demoTabs.length - 1;
+            if (next !== null) {
+              ev.preventDefault();
+              demoTabs[next].focus();
+              selectClip(demoTabs[next]);
             }
           });
-        }, { threshold: 0.4 }).observe(demoVideo);
+        });
       }
 
       // Multiviewer bay selection
