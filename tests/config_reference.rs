@@ -10,7 +10,10 @@ use omniline::widgets::BUILTIN_WIDGETS;
 
 fn reference() -> String {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/configuration.md");
-    std::fs::read_to_string(path).expect("docs/configuration.md exists")
+    // Windows checkouts may convert the file to CRLF line endings.
+    std::fs::read_to_string(path)
+        .expect("docs/configuration.md exists")
+        .replace("\r\n", "\n")
 }
 
 /// The text under `heading` up to the next heading of the same or a higher level.
