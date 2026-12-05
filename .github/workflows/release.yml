@@ -483,6 +483,10 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
+      # Trusted publishing needs npm 11.5.1 or later; Node's bundled npm may be older.
+      - name: Update npm
+        run: npm install -g npm@latest
+
       - name: Publish npm wrapper
         working-directory: packaging/npm
         run: |
