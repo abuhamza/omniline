@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - "packaging/**"
-      - "docs/images/editor.png"
+      - "docs/images/demo.mp4"
+      - "docs/images/demo-poster.webp"
       - ".github/workflows/pages.yml"
   workflow_call:
   workflow_dispatch:
