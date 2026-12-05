@@ -276,6 +276,72 @@ fn update_refuses_package_manager_installs_without_network() {
 }
 
 #[test]
+fn detect_npm_and_npx_channels() {
+    let env = TestEnv::new();
+    assert_eq!(
+        detect_install_channel(
+            Path::new("/usr/local/lib/node_modules/omniline/vendor/omniline"),
+            &env
+        ),
+        InstallChannel::Npm
+    );
+    assert_eq!(
+        detect_install_channel(
+            Path::new(
+                r"C:\Users\dev\AppData\Roaming\npm\node_modules\omniline\vendor\omniline.exe"
+            ),
+            &env
+        ),
+        InstallChannel::Npm
+    );
+    assert_eq!(
+        detect_install_channel(
+            Path::new("/home/dev/.npm/_npx/0a1b2c/node_modules/omniline/vendor/omniline"),
+            &env
+        ),
+        InstallChannel::Npx
+    );
+    assert_eq!(
+        detect_install_channel(
+            Path::new(
+                r"C:\Users\dev\AppData\Local\npm-cache\_npx\0a1b2c\node_modules\omniline\vendor\omniline.exe"
+            ),
+            &env
+        ),
+        InstallChannel::Npx
+    );
+}
+
+#[test]
+fn update_refuses_npm_and_npx_installs_without_network() {
+    for (bin, hint) in [
+        (
+            "/usr/local/lib/node_modules/omniline/vendor/omniline",
+            "npm install -g omniline@latest",
+        ),
+        (
+            "/home/dev/.npm/_npx/0a1b2c/node_modules/omniline/vendor/omniline",
+            "npx omniline@latest install",
+        ),
+    ] {
+        let env = TestEnv::new().with_binary(bin);
+        let backend = MockBackend::new(Ok(SemVer::parse("0.2.0").unwrap()), Ok(String::new()));
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        let code = run_update_with("0.1.0", &backend, &mut stdout, &mut stderr, &env);
+        assert_eq!(code, 1);
+        assert!(
+            String::from_utf8_lossy(&stderr).contains(hint),
+            "stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        assert_eq!(backend.fetch_count(), 0);
+        assert!(backend.installs().is_empty());
+    }
+}
+
+#[test]
 fn update_reports_fetch_and_install_failures_cleanly() {
     let env = TestEnv::new().with_binary("/tmp/omniline-custom/omniline");
 

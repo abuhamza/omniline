@@ -117,6 +117,8 @@ pub enum InstallChannel {
     SystemPackage,
     Scoop,
     Cargo,
+    Npm,
+    Npx,
 }
 
 impl InstallChannel {
@@ -140,6 +142,12 @@ impl InstallChannel {
             }
             Self::Cargo => Some(
                 "omniline was installed with Cargo. Update with:\n  cargo binstall omniline  (or: cargo install omniline)",
+            ),
+            Self::Npm => Some(
+                "omniline was installed with npm. Update with:\n  npm install -g omniline@latest",
+            ),
+            Self::Npx => Some(
+                "omniline is running from the npx cache. Install a stable copy with:\n  npx omniline@latest install",
             ),
         }
     }
@@ -180,6 +188,13 @@ pub fn detect_install_channel(bin_path: &Path, env: &dyn RuntimeEnv) -> InstallC
             || norm.contains("/linuxbrew/")
         {
             return InstallChannel::Homebrew;
+        }
+
+        if norm.contains("/node_modules/omniline/vendor/") {
+            if norm.contains("/_npx/") {
+                return InstallChannel::Npx;
+            }
+            return InstallChannel::Npm;
         }
 
         if norm.contains("/scoop/apps/omniline/") || norm.contains("/scoop/shims/") {

@@ -17,6 +17,7 @@ use crate::mcp::CODEX_STATUSLINE_TOOL;
 use crate::model::CliKind;
 use crate::preview::ALL_CLIS;
 use crate::time_util::system_time_to_unix;
+use crate::update::{InstallChannel, detect_install_channel};
 
 const CODEX_SERVER: &str = "omniline";
 const GEMINI_MANUAL: &str = "[gemini] unsupported: stock Gemini CLI settings.json has no native statusLine hook (pipe JSON into 'omniline render --cli gemini')";
@@ -136,6 +137,15 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
             return 1;
         }
     };
+    if opts.binary.is_none() && detect_install_channel(&bin_path, env) == InstallChannel::Npx {
+        let _ = writeln!(
+            stderr,
+            "omniline: {} is in the npx cache, which npm may prune; host CLIs would lose their statusline.\n\
+             Run 'npx omniline install' (it copies the binary to ~/.local/bin), or pass --binary <stable path>.",
+            bin_path.display()
+        );
+        return 1;
+    }
     if bin_path.is_relative() && (bin_path.components().count() > 1 || bin_path.is_file()) {
         let Some(cwd) = env.current_dir() else {
             let _ = writeln!(

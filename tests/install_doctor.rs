@@ -448,3 +448,47 @@ fn doctor_live_render_never_runs_custom_widget_commands() {
         "doctor must not execute custom widget commands"
     );
 }
+
+#[test]
+fn install_refuses_to_wire_an_npx_cache_binary() {
+    let bin_dir = tempfile::TempDir::new().expect("bin temp dir");
+    create_fake_bin(bin_dir.path(), "claude");
+    let npx_binary = bin_dir
+        .path()
+        .join("_npx/0a1b2c/node_modules/omniline/vendor/omniline");
+    let env = TestEnv::new()
+        .with_var("PATH", bin_dir.path().to_str().unwrap())
+        .with_binary(&npx_binary);
+    let settings = env.home_dir().unwrap().join(".claude/settings.json");
+
+    let refused = run_cli(&["install", "--cli", "claude"], "", &env);
+    assert_eq!(refused.code, 1, "stdout: {}", refused.stdout);
+    assert!(
+        refused.stderr.contains("npx cache"),
+        "stderr: {}",
+        refused.stderr
+    );
+    assert!(
+        refused.stderr.contains("--binary"),
+        "stderr: {}",
+        refused.stderr
+    );
+    assert!(!settings.exists());
+
+    let stable = bin_dir.path().join("omniline");
+    let overridden = run_cli(
+        &[
+            "install",
+            "--cli",
+            "claude",
+            "--binary",
+            stable.to_str().unwrap(),
+        ],
+        "",
+        &env,
+    );
+    assert_eq!(overridden.code, 0, "stderr: {}", overridden.stderr);
+    let installed = std::fs::read_to_string(&settings).unwrap();
+    assert!(installed.contains(stable.to_str().unwrap()));
+    assert!(!installed.contains("_npx"));
+}
