@@ -1304,6 +1304,7 @@
               <button class="install-tab" type="button" role="tab" id="tab-dnf" aria-selected="false" data-channel="dnf">DNF (Fedora / RHEL)</button>
               <button class="install-tab" type="button" role="tab" id="tab-ps" aria-selected="false" data-channel="ps">PowerShell (Windows)</button>
               <button class="install-tab" type="button" role="tab" id="tab-scoop" aria-selected="false" data-channel="scoop">Scoop (Windows)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-npm" aria-selected="false" data-channel="npm">npm</button>
             </div>
             <span class="install-verify">
               <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1431,7 +1432,7 @@ omniline doctor</code></pre>
             <div class="patch-row">
               <dt>Update</dt>
               <dd class="patch-cmd"><code>omniline update</code></dd>
-              <dd class="patch-desc">Replaces the binary from the one-line installers and keeps your config and CLI hooks. Package managers update as usual: <code>brew upgrade omniline</code>, <code>apt upgrade</code>, <code>dnf upgrade omniline</code>, <code>scoop update omniline</code>.</dd>
+              <dd class="patch-desc">Replaces the binary from the one-line installers and keeps your config and CLI hooks. Package managers update as usual: <code>brew upgrade omniline</code>, <code>apt upgrade</code>, <code>dnf upgrade omniline</code>, <code>scoop update omniline</code>, <code>npm install -g omniline@latest</code>.</dd>
             </div>
             <div class="patch-row">
               <dt>Diagnose</dt>
@@ -1578,6 +1579,11 @@ omniline doctor</code></pre>
           cmd: "scoop install " + PAGES_URL + "/omniline.json",
           verification: "SHA-256 checksum",
           note: "Installs the SHA-256 verified Windows x64 archive directly from <a href=\"omniline.json\">omniline.json</a> without adding a separate bucket."
+        },
+        npm: {
+          cmd: "npx omniline install",
+          verification: "SHA-256 checksum",
+          note: "Needs Node.js 18 or later. The <a href=\"https://www.npmjs.com/package/omniline\">npm package</a> downloads the matching release binary, copies it to <code>~/.local/bin</code> (npm may prune the npx cache), and wires your CLIs. Update that copy with <code>omniline update</code>, or install globally with <code>npm install -g omniline</code>."
         }
       };
 
