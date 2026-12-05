@@ -10,35 +10,62 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, *
 
 ## Install
 
-Install a prebuilt binary for your platform without manual downloads. Git is optional and enables the workspace widgets. All channels are also listed on the [install page](https://abuhamza.github.io/omniline/).
-
-Prebuilt Linux ARM64 binaries require glibc 2.39 or later across all installation channels.
-
-### Quick install (one-liner)
-
-**macOS and Linux**
+Pick one. Each downloads a prebuilt binary and verifies its SHA-256 checksum. Git is optional and enables the workspace widgets.
 
 ```sh
-curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh
+npx omniline install    # any OS with Node.js 18 or later
 ```
 
-The [shell installer](packaging/install.sh) verifies the SHA-256 checksum and installs `omniline` into `~/.local/bin` without `sudo`. Update later with `omniline update`, or pin a version with `sh -s -- v0.1.0`. If Bash or Zsh cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"` in the current shell. In Fish, use `fish_add_path "$HOME/.local/bin"`.
-
-**Windows (PowerShell)**
+```sh
+curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh    # macOS and Linux
+```
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://abuhamza.github.io/omniline/install.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "irm https://abuhamza.github.io/omniline/install.ps1 | iex"    # Windows
 ```
 
-The [PowerShell installer](packaging/install.ps1) verifies the SHA-256 checksum, installs `omniline.exe` into `%USERPROFILE%\.local\bin`, and adds it to your user `Path`. Update later with `omniline update`.
+- **npm:** `npx omniline install` copies the binary to `~/.local/bin` (or `$OMNILINE_INSTALL_DIR`), because npm may prune the npx cache, then wires omniline into the CLIs it detects. Update that copy with `omniline update`.
+- **Shell installer:** the [script](packaging/install.sh) installs into `~/.local/bin` without `sudo`. Pin a version with `sh -s -- v0.1.0`. If Bash or Zsh cannot find `omniline`, run `export PATH="$HOME/.local/bin:$PATH"`; in Fish, use `fish_add_path "$HOME/.local/bin"`.
+- **PowerShell installer:** the [script](packaging/install.ps1) installs `omniline.exe` into `%USERPROFILE%\.local\bin` and adds it to your user `Path`.
 
-### npm (Node.js 18 or later)
+Prebuilt Linux ARM64 binaries require glibc 2.39 or later on every channel. Homebrew, APT, DNF, Scoop, and a global npm install are under [Other install channels](#other-install-channels), and every channel is on the [install page](https://abuhamza.github.io/omniline/).
+
+## Set up your statusline
 
 ```sh
-npx omniline install
+omniline init                 # write the default config
+omniline preview --width 80   # compare sample sessions
+omniline edit                 # choose widgets and preview changes; press s to save
+omniline install --dry-run --cli claude
+omniline install --cli claude  # swap claude for agy, codex, or cursor as needed
+omniline doctor
 ```
 
-Wires omniline into the CLIs it detects without a global install. Because npm may prune the npx cache, `install` first copies the binary to `~/.local/bin` (or `$OMNILINE_INSTALL_DIR`) and points your CLIs there; update that copy with `omniline update`. For a global install, run `npm install -g omniline` and update it with `npm install -g omniline@latest`. The [npm package](https://www.npmjs.com/package/omniline) downloads the matching release binary and verifies its SHA-256 checksum.
+Restart your CLI after installation. Run `omniline install` in a terminal to choose which detected CLIs to configure. Move with Up and Down, toggle with Space, and press Enter to install or Esc to cancel. Use repeatable `--cli` flags or `--all` in scripts. The installer backs up existing settings before changing a statusline hook.
+
+| CLI | Integration | Telemetry examples |
+| --- | --- | --- |
+| Claude Code | Native `statusLine` command | Model and effort, token totals, context, session cost, rolling quotas when Claude reports them |
+| Antigravity CLI (`agy`) | Native `statusLine` command | Model, agent state, cycle mode, sandbox state, four quota buckets |
+| Codex CLI | Experimental MCP provider, verified with 0.172.0 | Model and reasoning, workspace, run state, token usage and rate limits when available |
+| Cursor Agent (`cursor-agent` or `agent`) | Native `statusLine` command | Model and parameters, context usage, auto-run, workspace and local Git |
+| Gemini CLI | Pipe compatible JSON into `omniline render --cli gemini` | Model and context from the supplied payload. Stock Gemini CLI has no native command hook for Omniline. |
+
+For **Codex**, `omniline install --cli codex` selects Omniline when the provider setting is unset. Restart Codex to load it. If you already chose a provider or the built-in footer, use `/statusline` → **Choose a status line provider** → **Omniline** to switch. `omniline doctor` reports both registration and your saved selection. [Codex provider setup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
+
+The Codex footer uses Codex theme colors and follows your configured rows within the space Codex allocates. Keep your essential widgets on the first row for inline or small terminals. The Codex footer uses the plain segment layout. Set `color_depth = "none"` under `[overrides.codex]` for monochrome.
+
+For **Cursor Agent**, use `omniline install --cli cursor` and restart the CLI. Use a version that includes `/statusline`. Omniline writes to `~/.cursor/cli-config.json` by default and follows Cursor's `CURSOR_CONFIG_DIR` and `XDG_CONFIG_HOME` settings. Set `[overrides.cursor]` to customize the layout. Cursor supplies context usage as an estimate, and Omniline hides the cumulative token widget. [Cursor Agent statusline research](docs/cursor-statusline.md)
+
+## Other install channels
+
+### npm global install
+
+```sh
+npm install -g omniline
+```
+
+The [npm package](https://www.npmjs.com/package/omniline) downloads the matching release binary and verifies its SHA-256 checksum. Update with `npm install -g omniline@latest`.
 
 ### Homebrew (macOS and Linux)
 
@@ -72,40 +99,13 @@ sudo dnf install omniline
 scoop install https://abuhamza.github.io/omniline/omniline.json
 ```
 
-### Updating
+## Updating
 
 - **Quick install (macOS, Linux, Windows):** run `omniline update` (keeps your config and CLI hooks intact).
 - **Homebrew:** `brew upgrade omniline`
 - **APT / DNF:** `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade omniline`
 - **Scoop:** `scoop update omniline`
 - **npm:** `npm install -g omniline@latest` for a global install; a copy set up by `npx omniline install` updates with `omniline update`.
-
-## Set up your statusline
-
-```sh
-omniline init                 # write the default config
-omniline preview --width 80   # compare sample sessions
-omniline edit                 # choose widgets and preview changes; press s to save
-omniline install --dry-run --cli claude
-omniline install --cli claude  # swap claude for agy, codex, or cursor as needed
-omniline doctor
-```
-
-Restart your CLI after installation. Run `omniline install` in a terminal to choose which detected CLIs to configure. Move with Up and Down, toggle with Space, and press Enter to install or Esc to cancel. Use repeatable `--cli` flags or `--all` in scripts. The installer backs up existing settings before changing a statusline hook.
-
-| CLI | Integration | Telemetry examples |
-| --- | --- | --- |
-| Claude Code | Native `statusLine` command | Model and effort, token totals, context, session cost, rolling quotas when Claude reports them |
-| Antigravity CLI (`agy`) | Native `statusLine` command | Model, agent state, cycle mode, sandbox state, four quota buckets |
-| Codex CLI | Experimental MCP provider, verified with 0.172.0 | Model and reasoning, workspace, run state, token usage and rate limits when available |
-| Cursor Agent (`cursor-agent` or `agent`) | Native `statusLine` command | Model and parameters, context usage, auto-run, workspace and local Git |
-| Gemini CLI | Pipe compatible JSON into `omniline render --cli gemini` | Model and context from the supplied payload. Stock Gemini CLI has no native command hook for Omniline. |
-
-For **Codex**, `omniline install --cli codex` selects Omniline when the provider setting is unset. Restart Codex to load it. If you already chose a provider or the built-in footer, use `/statusline` → **Choose a status line provider** → **Omniline** to switch. `omniline doctor` reports both registration and your saved selection. [Codex provider setup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
-
-The Codex footer uses Codex theme colors and follows your configured rows within the space Codex allocates. Keep your essential widgets on the first row for inline or small terminals. The Codex footer uses the plain segment layout. Set `color_depth = "none"` under `[overrides.codex]` for monochrome.
-
-For **Cursor Agent**, use `omniline install --cli cursor` and restart the CLI. Use a version that includes `/statusline`. Omniline writes to `~/.cursor/cli-config.json` by default and follows Cursor's `CURSOR_CONFIG_DIR` and `XDG_CONFIG_HOME` settings. Set `[overrides.cursor]` to customize the layout. Cursor supplies context usage as an estimate, and Omniline hides the cumulative token widget. [Cursor Agent statusline research](docs/cursor-statusline.md)
 
 ## Shell tab completion
 
