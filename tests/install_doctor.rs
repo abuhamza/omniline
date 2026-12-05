@@ -409,3 +409,42 @@ fn doctor_validates_healthy_setup_and_flags_missing_binary_or_disabled_circuit_b
         missing_bin.stderr
     );
 }
+
+#[test]
+fn doctor_reports_live_render_latency_including_workspace_enrichment() {
+    let env = TestEnv::new();
+    assert_eq!(run_cli(&["init"], "", &env).code, 0);
+
+    let res = run_cli(&["doctor"], "", &env);
+    let live = res
+        .stdout
+        .lines()
+        .find(|l| l.starts_with("live render:"))
+        .unwrap_or_else(|| panic!("missing live render line: {}", res.stdout));
+    assert!(live.contains(" ms"), "{live}");
+    assert!(
+        live.contains(env.current_dir().unwrap().to_str().unwrap()),
+        "live render should name the workspace it measured: {live}"
+    );
+    assert!(
+        live.contains("not a Git repo"),
+        "outside a repo, doctor must say Git was not measured: {live}"
+    );
+}
+
+#[test]
+fn doctor_live_render_never_runs_custom_widget_commands() {
+    let env = TestEnv::new();
+    let marker = env.root.path().join("custom-ran");
+    env.write_config(&format!(
+        "lines = [[\"model\", \"custom.probe\"]]\n\n[custom.probe]\ncommand = \"touch '{}'\"\n",
+        marker.display()
+    ));
+
+    let res = run_cli(&["doctor"], "", &env);
+    assert!(res.stdout.contains("live render:"), "{}", res.stdout);
+    assert!(
+        !marker.exists(),
+        "doctor must not execute custom widget commands"
+    );
+}
