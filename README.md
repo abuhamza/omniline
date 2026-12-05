@@ -4,9 +4,9 @@
 
 One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, **Codex CLI**, and **Cursor Agent**, with a JSON renderer for **Gemini CLI**. See your active model, context pressure, available quotas, token usage, and Git changes in a layout you can share across tools.
 
-![Omniline editor showing a three-line Antigravity preview with model, agent state, quotas, context usage, and Git worktree. The widget list and settings inspector sit below the preview.](docs/images/editor.png)
+![Terminal demo: omniline preview renders the same config for Claude Code and Codex, then a compact Antigravity layout at 60 columns. omniline edit then switches the sample CLI, theme, and segment style with a live preview.](docs/images/demo.gif)
 
-`omniline edit` with built-in Antigravity sample data, the Dracula theme, and pill segments.
+`omniline preview` and `omniline edit` with built-in sample sessions. Re-record with `vhs docs/demo.tape`.
 
 ## Install
 
