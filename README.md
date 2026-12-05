@@ -23,6 +23,10 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, *
 
 ![Antigravity summarizes the sample app README. Omniline shows the model, Git branch and diff, token usage, and context below the prompt.](docs/images/session-agy.gif)
 
+**Cursor Agent**
+
+![Cursor Agent summarizes the sample app README. Omniline shows the model, Git branch and diff, and estimated context usage below the prompt.](docs/images/session-cursor.gif)
+
 </details>
 
 ## Install
