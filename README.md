@@ -141,7 +141,7 @@ Built-in widgets use telemetry supplied by your CLI and local Git or session dat
 
 ## Troubleshooting and rollback
 
-- Run `omniline doctor` to check config parsing, launcher wiring, and sample render latency.
+- Run `omniline doctor` to check config parsing and launcher wiring, and to time a live render in the current directory. Run it inside a project to include Git. Doctor never runs custom widget commands.
 - If Antigravity disabled the hook after repeated failures, check the diagnostics and use `/statusline enable` in Antigravity.
 - Use `omniline uninstall --cli claude` to remove its Omniline hook. Add `--restore-backup` to restore the most recent full settings backup. Preview the restore with `--dry-run`, since it replaces any settings changed since that backup.
 - To diagnose payload differences, pipe a sample into `omniline capture --cli <cli> --output sample.json`. Capture redacts common identity fields and paths. Review the entire output for sensitive values before sharing a fixture.

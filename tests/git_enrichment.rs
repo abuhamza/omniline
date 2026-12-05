@@ -278,3 +278,26 @@ fn unborn_repo_counts_both_staged_and_unstaged_edits() {
         "expected unborn branch + staged/unstaged diff (+3,-0): {plain}"
     );
 }
+
+#[test]
+fn untracked_only_changes_render_an_untracked_count_instead_of_a_bare_star() {
+    let env = TestEnv::new();
+    env.write_config("lines = [[\"model\", \"git_diff\"]]\ngit_cache_ttl_seconds = 0\n");
+    let repo_dir = env.root.path().join("untracked-repo");
+    init_repo(&repo_dir);
+    std::fs::write(repo_dir.join("new1.txt"), "x\n").expect("write new1");
+    std::fs::write(repo_dir.join("new2.txt"), "y\n").expect("write new2");
+
+    let res = run_cli(
+        &["render", "--cli", "agy"],
+        &agy_payload_for_cwd(&repo_dir),
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let plain = strip_ansi(&res.stdout);
+    assert!(plain.contains("?2"), "expected untracked count: {plain}");
+    assert!(
+        !plain.lines().any(|l| l.trim_end().ends_with("| *")),
+        "bare star marker is cryptic: {plain}"
+    );
+}

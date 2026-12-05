@@ -38,3 +38,8 @@ pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-x86_64-
 [package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.zip"
 pkg-fmt = "zip"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

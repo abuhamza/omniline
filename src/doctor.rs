@@ -6,13 +6,15 @@ use serde_json::Value;
 use toml_edit::DocumentMut;
 
 use crate::config::{Config, LayoutStyle, load_config, resolve_config_path};
+use crate::enrich::enrich_workspace;
 use crate::env::RuntimeEnv;
 use crate::install::{
     codex_provider_selection, host_config_path, is_cli_detected, is_omniline_codex_provider,
     is_owned_statusline_command, parse_command_tokens,
 };
 use crate::model::CliKind;
-use crate::preview::{ALL_CLIS, render_preview_for_cli};
+use crate::preview::{ALL_CLIS, render_preview_for_cli, sample_snapshot};
+use crate::render::render_snapshot;
 use crate::time_util::system_time_to_unix;
 
 pub fn run_doctor<W: Write, E: Write>(
@@ -137,9 +139,34 @@ pub fn run_doctor<W: Write, E: Write>(
     let avg_ms = elapsed_ms / (ALL_CLIS.len() as f64);
     let _ = writeln!(
         stdout,
-        "render: {sample_ok}/{} CLIs rendered; avg latency: {avg_ms:.2} ms",
+        "render: {sample_ok}/{} CLIs rendered; avg latency: {avg_ms:.2} ms (sample data, no Git)",
         ALL_CLIS.len()
     );
+
+    // 5. Live render: what a CLI pays per refresh in this workspace. Custom widgets are
+    // skipped so doctor never runs shell commands from the config it is checking.
+    if let Some(cwd) = env.current_dir() {
+        let (mut snapshot, _) = sample_snapshot(CliKind::Claude, now_unix);
+        snapshot.workspace.cwd = Some(cwd.to_string_lossy().into_owned());
+        let mut live_config = config
+            .resolve_for_cli(snapshot.cli)
+            .unwrap_or_else(|_| config.clone());
+        live_config.custom.clear();
+        let start = Instant::now();
+        let workspace = enrich_workspace(&snapshot, &live_config, env, now_unix);
+        let _ = render_snapshot(&snapshot, &workspace, &live_config, env, now_unix);
+        let live_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let scope = if workspace.git.is_some() {
+            "includes Git; custom widgets skipped"
+        } else {
+            "not a Git repo; run doctor inside a project to measure Git"
+        };
+        let _ = writeln!(
+            stdout,
+            "live render: {live_ms:.1} ms in {} ({scope})",
+            cwd.display()
+        );
+    }
 
     if errors > 0 { 1 } else { 0 }
 }

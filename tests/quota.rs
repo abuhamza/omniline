@@ -79,7 +79,7 @@ fn fake_clock_drives_warning_resets_soon_and_over_pace_states() {
     );
 
     // Advance fake clock by 3h45m -> gemini-5h now has 15m left (95% elapsed, 55% used -> on pace!)
-    // Also 3p-5h reset time has passed -> 0m and must NOT say (resets soon).
+    // Also 3p-5h reset time has passed -> its usage is stale, so it shows "reset".
     env.advance(std::time::Duration::from_secs(3 * 3600 + 45 * 60));
     let res2 = run_cli(&["render", "--cli", "agy"], payload, &env);
     assert_eq!(res2.code, 0);
@@ -89,8 +89,8 @@ fn fake_clock_drives_warning_resets_soon_and_over_pace_states() {
         "after advancing clock near reset, G 5h should no longer be over-pace: {plain2}"
     );
     assert!(
-        plain2.contains("⚠ 3P 5h 95% ↻0m") && !plain2.contains("3P 5h 95% ↻0m (resets soon)"),
-        "past reset must not display (resets soon): {plain2}"
+        plain2.contains("3P 5h reset") && !plain2.contains("95%"),
+        "past reset must show reset instead of stale usage: {plain2}"
     );
 }
 
@@ -166,4 +166,34 @@ fn malformed_multibyte_reset_time_falls_back_to_reset_in_seconds_without_panicki
         plain.contains("G 5h 30% ↻1h00m"),
         "expected fallback to reset_in_seconds: {plain}"
     );
+}
+
+#[test]
+fn quota_bucket_whose_reset_time_has_passed_shows_reset_instead_of_stale_usage() {
+    let env = TestEnv::new();
+    // 2026-11-30T06:00:00Z: one hour after the 5h window reset.
+    env.set_now_unix(1_795_996_800 + 6 * 3600);
+
+    let payload = r#"{
+        "model": { "id": "m1", "display_name": "Gemini" },
+        "quota": {
+            "gemini-5h": {
+                "remaining_fraction": 0.40,
+                "reset_time": "2026-11-30T05:00:00Z"
+            }
+        }
+    }"#;
+
+    let res = run_cli(&["render", "--cli", "agy"], payload, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let plain = strip_ansi(&res.stdout);
+    assert!(
+        plain.contains("G 5h reset"),
+        "expected reset label: {plain}"
+    );
+    assert!(
+        !plain.contains("60%"),
+        "stale usage must not render after reset: {plain}"
+    );
+    assert!(!plain.contains("↻0m"), "no zero countdown: {plain}");
 }

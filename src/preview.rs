@@ -31,6 +31,7 @@ pub fn sample_snapshot(cli: CliKind, now_unix: i64) -> (SessionSnapshot, Workspa
             insertions: 42,
             deletions: 7,
             dirty: true,
+            untracked: 0,
             repo_name: "omniline".to_string(),
             worktree_name: Some("wt-v1".to_string()),
         }),

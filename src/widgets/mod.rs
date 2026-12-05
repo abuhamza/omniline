@@ -344,6 +344,12 @@ fn render_git_diff(workspace: &WorkspaceInfo, config: &Config) -> Option<Rendere
             color,
             60,
         ))
+    } else if git.untracked > 0 {
+        Some(RenderedSegment::single(
+            format!("?{}", git.untracked),
+            color,
+            60,
+        ))
     } else if git.dirty {
         Some(RenderedSegment::single("*", color, 60))
     } else {
@@ -517,6 +523,25 @@ fn render_quota(
     let mut segments = Vec::with_capacity(snapshot.quotas.len());
 
     for (idx, bucket) in snapshot.quotas.iter().enumerate() {
+        // Earlier buckets (e.g. primary 5h) keep slightly higher priority than later buckets
+        let priority = 90u8.saturating_sub((idx * 4) as u8);
+
+        // The window rolled over since the CLI reported usage: the percentage is stale.
+        if bucket
+            .reset_at_unix
+            .is_some_and(|reset_at| reset_at <= now_unix)
+        {
+            segments.push(RenderedSegment {
+                spans: vec![
+                    StyledSpan::colored(format!("{} ", bucket.label), label_color),
+                    StyledSpan::colored("reset", ColorToken::Gray),
+                ],
+                compact_spans: None,
+                priority,
+            });
+            continue;
+        }
+
         let used_pct = (bucket.used_fraction * 100.0).clamp(0.0, 100.0);
         let remaining = bucket.remaining_seconds(now_unix);
         let is_warn = used_pct + THRESHOLD_EPS >= cfg.warn_threshold;
@@ -583,8 +608,6 @@ fn render_quota(
         ));
         compact.push(StyledSpan::colored(format!("{used_pct:.0}%"), pct_color));
 
-        // Earlier buckets (e.g. primary 5h) keep slightly higher priority than later buckets
-        let priority = 90u8.saturating_sub((idx * 4) as u8);
         segments.push(RenderedSegment {
             spans,
             compact_spans: Some(compact),

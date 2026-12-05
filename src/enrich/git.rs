@@ -20,6 +20,8 @@ pub struct GitInfo {
     pub insertions: u64,
     pub deletions: u64,
     pub dirty: bool,
+    #[serde(default)]
+    pub untracked: u64,
     pub repo_name: String,
     pub worktree_name: Option<String>,
 }
@@ -298,16 +300,16 @@ fn collect_git_diff(cwd: &Path, budget: &ProcessBudget<'_>, info: &mut GitInfo) 
     if let Some(numstat) = git_text(output) {
         (info.insertions, info.deletions) = parse_numstat(&numstat);
     }
-    info.dirty = if info.insertions > 0 || info.deletions > 0 {
-        true
-    } else {
-        run_git(
-            cwd,
-            &["status", "--porcelain", "--untracked-files=normal"],
-            budget,
-        )
-        .is_some_and(|s| !s.is_empty())
-    };
+    if info.insertions > 0 || info.deletions > 0 {
+        info.dirty = true;
+    } else if let Some(status) = run_git(
+        cwd,
+        &["status", "--porcelain", "--untracked-files=normal"],
+        budget,
+    ) {
+        info.dirty = !status.is_empty();
+        info.untracked = status.lines().filter(|l| l.starts_with("??")).count() as u64;
+    }
 }
 
 fn derive_repo_and_worktree(top: &Path, dirs: &GitDirs) -> (String, Option<String>) {
