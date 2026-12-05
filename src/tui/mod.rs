@@ -48,22 +48,7 @@ use crate::preview::{ALL_CLIS, render_preview_for_cli};
 use crate::theme::ThemeName;
 use crate::time_util::system_time_to_unix;
 
-const AVAILABLE_WIDGETS: [&str; 14] = [
-    "model",
-    "mode",
-    "agent_state",
-    "git_branch",
-    "git_diff",
-    "tokens",
-    "quota",
-    "cost",
-    "session_clock",
-    "context_bar",
-    "repo",
-    "worktree",
-    "cwd",
-    "cli",
-];
+const AVAILABLE_WIDGETS: [&str; 14] = crate::widgets::BUILTIN_WIDGETS;
 
 pub struct EditorApp {
     pub config: Config,

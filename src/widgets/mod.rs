@@ -162,22 +162,23 @@ fn resolve_color(override_name: Option<&str>, fallback: ColorToken) -> ColorToke
         .unwrap_or(fallback)
 }
 
-/// Every built-in widget name accepted in `lines`, documented in docs/configuration.md.
+/// Every built-in widget name accepted in `lines`, in the order `omniline edit` lists
+/// them. Documented in docs/configuration.md.
 pub const BUILTIN_WIDGETS: [&str; 14] = [
     "model",
     "mode",
     "agent_state",
+    "git_branch",
+    "git_diff",
     "tokens",
-    "context_bar",
     "quota",
     "cost",
     "session_clock",
-    "cli",
-    "git_branch",
-    "git_diff",
+    "context_bar",
     "repo",
     "worktree",
     "cwd",
+    "cli",
 ];
 
 pub fn is_builtin_widget(name: &str) -> bool {
