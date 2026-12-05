@@ -16,7 +16,8 @@ GitHub Releases provides the binary packages. Pages, Homebrew, and crates.io run
 
 - `HOMEBREW_TAP_DEPLOY_KEY` (write-enabled SSH deploy key on `abuhamza/homebrew-tap`, with `HOMEBREW_TAP_TOKEN` supported as a fallback) pushes the rendered `Formula/omniline.rb` to `abuhamza/homebrew-tap`.
 - The `Pages` workflow (`.github/workflows/pages.yml`) also runs on pushes to `main` touching the site’s inputs. It uses `PACKAGE_SIGNING_KEY` (matching `packaging/gpg.pub.asc`) to build, verify, and deploy the signed APT and RPM repositories, Scoop manifest (`omniline.json`), one-line installers (`install.sh` and `install.ps1`), and install page to `https://abuhamza.github.io/omniline/`.
-- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. The npm wrapper is unpublished and the workflow does not distribute it.
+- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io.
+- The `npm` job publishes the [`omniline` npm wrapper](../packaging/npm) with provenance through npm trusted publishing (OIDC, no token). It runs only when the repository variable `NPM_TRUSTED_PUBLISHING` is `true`. To enable it, add a trusted publisher on npmjs.com under the package's **Settings** (GitHub Actions, repository `abuhamza/omniline`, workflow `release.yml`), then set the variable. The wrapper downloads its binary from the GitHub release whose tag matches its version, so a published npm version can never be repointed: fix the wrapper in a new release.
 
 If distribution fails after publication, select **Re-run failed jobs** on the original Release run. To rebuild Pages from the latest public release at any time, dispatch **Pages** from `main`.
 
