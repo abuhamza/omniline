@@ -249,6 +249,16 @@
       flex: 1;
     }
 
+    .monitor-bay.is-aux {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px 16px;
+    }
+
+    .monitor-bay.is-aux .bay-bar { grid-column: 1 / -1; }
+
     .monitor-bay {
       appearance: none;
       text-align: left;
@@ -304,6 +314,8 @@
       padding: 2px 7px;
       border-radius: 3px;
       flex: none;
+      min-width: 9ch;
+      text-align: center;
       background: var(--color-well);
       color: var(--color-ink-muted);
       border: 1px solid var(--color-bezel);
@@ -366,22 +378,23 @@
     }
 
     /* Inline widget glossary readout */
+    /* The readout keeps one height for every widget: all descriptions share
+       one grid cell, so the tallest sizes it and hovering never shifts the deck. */
     .signal-readout {
       background: var(--color-bay);
       border: 1px solid var(--color-bezel);
       border-radius: var(--radius-md);
       padding: 10px 14px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
       gap: 8px 16px;
       font-size: 0.88rem;
     }
 
     .signal-body {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
       align-items: baseline;
       gap: 6px 10px;
       min-width: 0;
@@ -395,13 +408,21 @@
       background: var(--color-amber);
       padding: 1px 7px;
       border-radius: 3px;
+      min-width: calc(11ch + 14px);
     }
 
+    .signal-desc-stack { display: grid; }
+
+    .signal-desc-stack > span { grid-area: 1 / 1; }
+
     .signal-desc { color: var(--color-ink); }
+
+    .signal-ghost { visibility: hidden; }
 
     .sample-tag {
       font-family: var(--font-mono);
       font-size: 0.72rem;
+      line-height: 1.75;
       color: var(--color-ink-muted);
       white-space: nowrap;
     }
@@ -436,18 +457,28 @@
 
     .hero-lead strong { color: var(--color-ink); font-weight: 600; }
 
+    .hero-lead code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--color-ink);
+    }
+
     .toml-panel {
       background: var(--color-bay);
       border: 1px solid var(--color-bezel);
       border-radius: var(--radius-md);
       overflow: hidden;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
     }
 
     .toml-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 2px 10px;
       padding: 8px 14px;
       border-bottom: 1px solid var(--color-bezel);
       font-family: var(--font-mono);
@@ -463,6 +494,13 @@
       line-height: 1.7;
       color: #CBD5E1;
       overflow-x: auto;
+      flex: 1;
+    }
+
+    /* Wrapped lines hang under their opening bracket instead of column 0. */
+    .toml-code > div {
+      padding-left: 4ch;
+      text-indent: -4ch;
     }
 
     .toml-key { color: #93C5FD; }
@@ -602,6 +640,16 @@
       background: var(--color-amber-hover);
       border-color: var(--color-amber-hover);
     }
+
+    /* Idle and copied labels share one cell so the button keeps its width. */
+    .btn-label { display: inline-grid; }
+
+    .btn-label > span { grid-area: 1 / 1; }
+
+    .btn-label .label-done,
+    .is-copied .btn-label .label-idle { visibility: hidden; }
+
+    .is-copied .btn-label .label-done { visibility: visible; }
 
     .btn-primary.is-copied {
       background: var(--color-tally-ok);
@@ -755,6 +803,9 @@
       font-size: 0.84rem;
       line-height: 1.8;
       font-variant-numeric: tabular-nums;
+      display: grid;
+      grid-template-rows: repeat(2, minmax(30px, auto));
+      row-gap: 6px;
       transition: width 220ms var(--ease-tally);
     }
 
@@ -765,8 +816,6 @@
       overflow: hidden;
       min-height: 30px;
     }
-
-    .sim-line + .sim-line { margin-top: 6px; }
 
     .sim-seg {
       display: inline-flex;
@@ -826,10 +875,11 @@
       overflow: hidden;
     }
 
-    .editor-frame img {
+    .editor-frame video {
       display: block;
       width: 100%;
       height: auto;
+      aspect-ratio: 1200 / 640;
       background: var(--color-well);
     }
 
@@ -966,6 +1016,64 @@
 
     .proto-muted { color: var(--color-ink-muted); }
 
+    /* Maintenance patch bay */
+    .patch-bay {
+      background: var(--color-bay);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-md);
+      padding: 6px 20px;
+    }
+
+    .patch-list { margin: 0; }
+
+    .patch-row {
+      display: grid;
+      grid-template-columns: 9rem minmax(0, 25rem) minmax(0, 1fr);
+      gap: 8px 24px;
+      align-items: start;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--color-bezel);
+    }
+
+    .patch-row:last-child { border-bottom: none; }
+
+    .patch-row dt {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      font-weight: 700;
+      line-height: 1.05;
+      color: #FFFFFF;
+    }
+
+    .patch-row dd { margin: 0; }
+
+    .patch-cmd code {
+      display: inline-block;
+      max-width: 100%;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--color-tally-ok);
+      background: var(--color-well);
+      border: 1px solid var(--color-bezel);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      overflow-wrap: anywhere;
+    }
+
+    .patch-desc {
+      padding-top: 4px;
+      font-size: 0.92rem;
+      color: var(--color-ink-muted);
+      max-width: 62ch;
+    }
+
+    .patch-desc code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--color-ink);
+    }
+
     /* Footer */
     .rack-footer {
       margin-top: var(--space-xl);
@@ -998,6 +1106,10 @@
       .editor-grid {
         grid-template-columns: 1fr;
       }
+      .patch-row {
+        grid-template-columns: 9rem minmax(0, 1fr);
+      }
+      .patch-desc { grid-column: 2; }
       .width-control {
         margin-left: 0;
       }
@@ -1006,12 +1118,18 @@
     @media (max-width: 720px) {
       .chassis { padding: 0 16px; }
       .rack-header { flex-wrap: wrap; gap: 10px 16px; }
-      .rack-nav { gap: 12px; font-size: 0.84rem; }
+      .rack-nav { gap: 6px 12px; font-size: 0.84rem; }
       .multiview-grid { grid-template-columns: 1fr; }
+      .signal-readout { grid-template-columns: minmax(0, 1fr); }
+      .toml-code { line-height: 2.1; }
+      .monitor-bay.is-aux { grid-template-columns: minmax(0, 1fr); }
       .install-row { grid-template-columns: 1fr; }
       .btn-primary { width: 100%; }
       .studio-section { padding-top: 40px; margin-top: 40px; }
       .bench-frame { padding: 14px; }
+      .patch-bay { padding: 4px 14px; }
+      .patch-row { grid-template-columns: 1fr; gap: 8px; }
+      .patch-desc { grid-column: auto; padding-top: 0; }
       .table-wrap { padding: 12px; overflow-x: visible; }
       table, tbody, tr, td { display: block; width: 100%; }
       thead { display: none; }
@@ -1057,7 +1175,8 @@
       <nav class="rack-nav" aria-label="Primary">
         <a href="#install">Install</a>
         <a href="#workbench">Workbench</a>
-        <a href="#editor">TUI Editor</a>
+        <a href="#editor">Editor</a>
+        <a href="#maintain">Maintain</a>
         <a href="#protocols">Protocols</a>
         <a href="https://github.com/{{REPO}}">GitHub</a>
       </nav>
@@ -1135,9 +1254,29 @@
                 <div class="bay-hook-line">omniline install --cli codex</div>
               </button>
 
-              <button type="button" class="monitor-bay" data-cli="gemini" aria-pressed="false">
+              <button type="button" class="monitor-bay" data-cli="cursor" aria-pressed="false">
                 <div class="bay-bar">
-                  <span class="bay-channel">CH 04 / GEMINI CLI</span>
+                  <span class="bay-channel">CH 04 / CURSOR AGENT</span>
+                  <span class="tally-pill">STANDBY</span>
+                </div>
+                <div class="umd-screen">
+                  <div class="umd-line">
+                    <span class="seg seg-cli" data-seg="cli">cursor</span>
+                    <span class="seg seg-model" data-seg="model">composer-2 (thinking)</span>
+                    <span class="seg seg-state" data-seg="mode">auto-run</span>
+                  </div>
+                  <div class="umd-line">
+                    <span class="seg seg-ctx" data-seg="context_bar">ctx ~35%</span>
+                    <span class="seg seg-git" data-seg="git_branch">feat/v1</span>
+                    <span class="seg seg-git" data-seg="git_diff">+42 -7</span>
+                  </div>
+                </div>
+                <div class="bay-hook-line">omniline install --cli cursor</div>
+              </button>
+
+              <button type="button" class="monitor-bay is-aux" data-cli="gemini" aria-pressed="false">
+                <div class="bay-bar">
+                  <span class="bay-channel">AUX IN / GEMINI CLI &middot; PIPE ONLY</span>
                   <span class="tally-pill">STANDBY</span>
                 </div>
                 <div class="umd-screen">
@@ -1145,20 +1284,20 @@
                     <span class="seg seg-cli" data-seg="cli">gemini</span>
                     <span class="seg seg-model" data-seg="model">gemini-2.5-flash</span>
                     <span class="seg seg-ctx" data-seg="context_bar">ctx 34%</span>
-                  </div>
-                  <div class="umd-line">
                     <span class="seg seg-git" data-seg="git_branch">main</span>
                     <span class="seg seg-meta" data-seg="repo">omniline</span>
                   </div>
                 </div>
-                <div class="bay-hook-line">omniline render --cli gemini</div>
+                <div class="bay-hook-line">gemini-payload.json | omniline render --cli gemini</div>
               </button>
             </div>
 
-            <div class="signal-readout" aria-live="polite">
-              <div class="signal-body">
+            <div class="signal-readout">
+              <div class="signal-body" aria-live="polite">
                 <span class="signal-key" id="readout-key">quota</span>
-                <span class="signal-desc" id="readout-desc">Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.</span>
+                <span class="signal-desc-stack" id="readout-stack">
+                  <span class="signal-desc" id="readout-desc">Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.</span>
+                </span>
               </div>
               <span class="sample-tag">Sample session telemetry</span>
             </div>
@@ -1184,7 +1323,11 @@
                 <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="cli">"cli"</button>, <button type="button" class="toml-token" data-seg="model">"model"</button>, <button type="button" class="toml-token is-traced" data-seg="quota">"quota"</button>, <button type="button" class="toml-token" data-seg="context_bar">"context_bar"</button>],</div>
                 <div>&nbsp;&nbsp;[<button type="button" class="toml-token" data-seg="git_branch">"git_branch"</button>, <button type="button" class="toml-token" data-seg="git_diff">"git_diff"</button>, <button type="button" class="toml-token" data-seg="repo">"repo"</button>],</div>
                 <div>]</div>
-                <div><span class="toml-comment"># per-CLI overrides + [custom.&lt;name&gt;] shell widgets</span></div>
+                <div>&nbsp;</div>
+                <div><span class="toml-key">[overrides.cursor]</span></div>
+                <div><span class="toml-key">lines</span> = [[<button type="button" class="toml-token" data-seg="model">"model"</button>, <button type="button" class="toml-token" data-seg="mode">"mode"</button>, <button type="button" class="toml-token" data-seg="context_bar">"context_bar"</button>]]</div>
+                <div>&nbsp;</div>
+                <div><span class="toml-comment"># plus [custom.&lt;name&gt;] shell widgets</span></div>
               </div>
             </div>
           </div>
@@ -1199,6 +1342,7 @@
               <button class="install-tab" type="button" role="tab" id="tab-dnf" aria-selected="false" data-channel="dnf">DNF (Fedora / RHEL)</button>
               <button class="install-tab" type="button" role="tab" id="tab-ps" aria-selected="false" data-channel="ps">PowerShell (Windows)</button>
               <button class="install-tab" type="button" role="tab" id="tab-scoop" aria-selected="false" data-channel="scoop">Scoop (Windows)</button>
+              <button class="install-tab" type="button" role="tab" id="tab-npm" aria-selected="false" data-channel="npm">npm</button>
             </div>
             <span class="install-verify">
               <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1218,7 +1362,7 @@
                 <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
                 <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
               </svg>
-              <span id="copy-install-label">Copy Command</span>
+              <span class="btn-label"><span class="label-idle">Copy Command</span><span class="label-done" aria-hidden="true">Copied</span></span>
             </button>
           </div>
 
@@ -1259,6 +1403,7 @@
               <button type="button" class="ctrl-btn" data-feed="agy" aria-pressed="true">Antigravity</button>
               <button type="button" class="ctrl-btn" data-feed="claude" aria-pressed="false">Claude</button>
               <button type="button" class="ctrl-btn" data-feed="codex" aria-pressed="false">Codex</button>
+              <button type="button" class="ctrl-btn" data-feed="cursor" aria-pressed="false">Cursor</button>
               <button type="button" class="ctrl-btn" data-feed="gemini" aria-pressed="false">Gemini</button>
             </div>
 
@@ -1288,8 +1433,10 @@
 
         <div class="editor-grid">
           <figure class="editor-frame">
-            <img src="images/editor.png" width="1190" height="627" alt="Omniline interactive ratatui editor showing a three-line Antigravity statusline preview with Dracula theme, pill segments, widget list, and settings inspector.">
-            <figcaption>Real terminal capture of <code>omniline edit</code> with built-in Antigravity sample telemetry, the Dracula theme, and pill segments.</figcaption>
+            <video id="demo-video" width="1200" height="640" controls muted loop playsinline preload="metadata" poster="images/demo-poster.webp" aria-label="Terminal recording: omniline preview renders the same config for Claude Code and Codex, then a compact Antigravity layout at 60 columns; omniline edit then switches the sample CLI, theme, and segment style with a live preview.">
+              <source src="images/demo.mp4" type="video/mp4">
+            </video>
+            <figcaption>Real terminal recording of <code>omniline preview</code> and <code>omniline edit</code> with built-in sample sessions. Plays on its own unless your system asks for reduced motion.</figcaption>
           </figure>
 
           <div class="setup-panel">
@@ -1306,10 +1453,51 @@ omniline doctor</code></pre>
                 <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
                 <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
               </svg>
-              <span id="copy-setup-label">Copy Setup Sequence</span>
+              <span class="btn-label"><span class="label-idle">Copy Setup Sequence</span><span class="label-done" aria-hidden="true">Copied</span></span>
             </button>
-            <p>Already using <code>ccstatusline</code>? Preview migration with <code>omniline import ccstatusline --dry-run</code>. Roll back any hook anytime via <code>omniline uninstall --restore-backup</code>.</p>
           </div>
+        </div>
+      </section>
+
+      <section class="studio-section" id="maintain">
+        <div class="section-head">
+          <h2>Update, diagnose, migrate, and roll back</h2>
+          <p class="section-sub">Every change to your CLI settings is previewable, backed up, and reversible.</p>
+        </div>
+
+        <div class="patch-bay">
+          <dl class="patch-list">
+            <div class="patch-row">
+              <dt>Update</dt>
+              <dd class="patch-cmd"><code>omniline update</code></dd>
+              <dd class="patch-desc">Replaces the binary from the one-line installers and keeps your config and CLI hooks. Package managers update as usual: <code>brew upgrade omniline</code>, <code>apt upgrade</code>, <code>dnf upgrade omniline</code>, <code>scoop update omniline</code>, <code>npm install -g omniline@latest</code>.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Diagnose</dt>
+              <dd class="patch-cmd"><code>omniline doctor</code></dd>
+              <dd class="patch-desc">Checks config parsing, each CLI's hook wiring, the Codex provider selection, and render latency.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Migrate</dt>
+              <dd class="patch-cmd"><code>omniline import ccstatusline --dry-run</code></dd>
+              <dd class="patch-desc">Prints your ccstatusline layout as Omniline TOML. Drop <code>--dry-run</code> to write it. Widgets without an equivalent are reported as warnings.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Presets</dt>
+              <dd class="patch-cmd"><code>omniline preset apply compact</code></dd>
+              <dd class="patch-desc">Five built-in layouts: <code>default</code>, <code>compact</code>, <code>powerline</code>, <code>minimal</code>, and <code>developer</code>. Preview any of them first with <code>omniline preview --preset &lt;name&gt;</code>.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Custom widgets</dt>
+              <dd class="patch-cmd"><code>[custom.&lt;name&gt;]</code></dd>
+              <dd class="patch-desc">Run your own shell command with a TTL cache and timeout. Commands run with your permissions, so presets that define them need <code>--allow-custom-commands</code> after you review them.</dd>
+            </div>
+            <div class="patch-row">
+              <dt>Roll back</dt>
+              <dd class="patch-cmd"><code>omniline uninstall --cli claude --restore-backup --dry-run</code></dd>
+              <dd class="patch-desc">Removes the Omniline hook. <code>--restore-backup</code> brings back the full settings file saved at install, so preview it first: it replaces any changes made since.</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
@@ -1388,9 +1576,10 @@ omniline doctor</code></pre>
       var WIDGET_INFO = {
         cli: "Identifies the active AI coding CLI (agy, claude, codex, cursor, or gemini) when sharing one terminal layout.",
         model: "Active model identifier and reasoning effort reported by the CLI payload or local session log.",
+        mode: "Session mode the CLI reports, such as Antigravity's cycle mode or Cursor's auto-run.",
         agent_state: "Live execution state (Thinking, Executing, Running); hides automatically when idle.",
         quota: "Tracks rolling quota buckets with burn-rate pacing and countdown timers before reset.",
-        context_bar: "Visual context window meter with configurable warn_threshold (default 80%) and 1M-window awareness.",
+        context_bar: "Visual context window meter that adds a compact warning past warn_threshold (default 80%) or 200k tokens. Cursor supplies an estimate, marked with ~.",
         tokens: "Session input, output, and cached token totals formatted compactly with tabular numerals.",
         cost: "Cumulative session USD cost when reported by the host CLI.",
         git_branch: "Current Git branch with ahead/behind tracking, cached locally by TTL to avoid blocking renders.",
@@ -1428,6 +1617,11 @@ omniline doctor</code></pre>
           cmd: "scoop install " + PAGES_URL + "/omniline.json",
           verification: "SHA-256 checksum",
           note: "Installs the SHA-256 verified Windows x64 archive directly from <a href=\"omniline.json\">omniline.json</a> without adding a separate bucket."
+        },
+        npm: {
+          cmd: "npx omniline install",
+          verification: "SHA-256 checksum",
+          note: "Needs Node.js 18 or later. The <a href=\"https://www.npmjs.com/package/omniline\">npm package</a> downloads the matching release binary, copies it to <code>~/.local/bin</code> (npm may prune the npx cache), and wires your CLIs. Update that copy with <code>omniline update</code>, or install globally with <code>npm install -g omniline</code>."
         }
       };
 
@@ -1479,6 +1673,19 @@ omniline doctor</code></pre>
             { text: "main", role: "c4", minCols: 84 }
           ]
         ],
+        cursor: [
+          [
+            { text: "cursor", role: "c1", minCols: 50 },
+            { text: "composer-2 (thinking)", role: "c2", minCols: 50 },
+            { text: "auto-run", role: "c3", minCols: 62 },
+            { text: "ctx ~35% [===-----]", role: "c5", minCols: 50 }
+          ],
+          [
+            { text: "feat/v1", role: "c4", minCols: 50 },
+            { text: "+42 -7", role: "c3", minCols: 64 },
+            { text: "omniline", role: "fg", minCols: 80 }
+          ]
+        ],
         gemini: [
           [
             { text: "gemini", role: "c1", minCols: 50 },
@@ -1489,6 +1696,33 @@ omniline doctor</code></pre>
           ]
         ]
       };
+
+      // Demo recording: play while visible unless reduced motion is requested.
+      var demoVideo = document.getElementById("demo-video");
+      var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      if (demoVideo && "IntersectionObserver" in window && !reduceMotion.matches) {
+        var userPaused = false;
+        var autoPausing = false;
+        // pause() dispatches its event asynchronously, so the marker is
+        // cleared here rather than right after the call.
+        demoVideo.addEventListener("pause", function () {
+          if (autoPausing) autoPausing = false;
+          else userPaused = true;
+        });
+        demoVideo.addEventListener("play", function () {
+          userPaused = false;
+        });
+        new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && !userPaused) {
+              demoVideo.play().catch(function () {});
+            } else if (!entry.isIntersecting && !demoVideo.paused) {
+              autoPausing = true;
+              demoVideo.pause();
+            }
+          });
+        }, { threshold: 0.4 }).observe(demoVideo);
+      }
 
       // Multiviewer bay selection
       var bays = Array.prototype.slice.call(document.querySelectorAll(".monitor-bay"));
@@ -1508,6 +1742,14 @@ omniline doctor</code></pre>
       var readoutKey = document.getElementById("readout-key");
       var readoutDesc = document.getElementById("readout-desc");
       var traceNodes = Array.prototype.slice.call(document.querySelectorAll("[data-seg]"));
+      var readoutStack = document.getElementById("readout-stack");
+      Object.keys(WIDGET_INFO).forEach(function (key) {
+        var ghost = document.createElement("span");
+        ghost.className = "signal-ghost";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.textContent = WIDGET_INFO[key];
+        readoutStack.appendChild(ghost);
+      });
 
       function traceSegment(seg) {
         if (!seg || !WIDGET_INFO[seg]) return;
@@ -1570,14 +1812,13 @@ omniline doctor</code></pre>
       });
       selectChannel("shell");
 
-      function copyText(text, btn, labelEl, idleText) {
+      function copyText(text, btn) {
         var done = function () {
           btn.classList.add("is-copied");
-          labelEl.textContent = "Copied";
           copyStatus.textContent = "Copied to clipboard.";
           setTimeout(function () {
             btn.classList.remove("is-copied");
-            labelEl.textContent = idleText;
+            copyStatus.textContent = "";
           }, 1600);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1602,16 +1843,14 @@ omniline doctor</code></pre>
       }
 
       var copyInstallBtn = document.getElementById("copy-install-btn");
-      var copyInstallLabel = document.getElementById("copy-install-label");
       copyInstallBtn.addEventListener("click", function () {
-        copyText(installCmd.textContent, copyInstallBtn, copyInstallLabel, "Copy Command");
+        copyText(installCmd.textContent, copyInstallBtn);
       });
 
       var copySetupBtn = document.getElementById("copy-setup-btn");
-      var copySetupLabel = document.getElementById("copy-setup-label");
       var setupCmd = document.getElementById("setup-cmd");
       copySetupBtn.addEventListener("click", function () {
-        copyText(setupCmd.textContent, copySetupBtn, copySetupLabel, "Copy Setup Sequence");
+        copyText(setupCmd.textContent, copySetupBtn);
       });
 
       // Live Theme / Style / Width Workbench

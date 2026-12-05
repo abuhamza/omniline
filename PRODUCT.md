@@ -12,7 +12,7 @@ Plain static HTML/CSS/JS built and deployed directly by `packaging/build-pages.s
 
 ## Users
 
-Terminal-first software engineers on macOS, Linux, and Windows who work across multiple AI coding CLIs — **Claude Code**, **Antigravity CLI (`agy`)**, **Codex CLI**, and **Gemini CLI** — often across parallel Git branches and worktrees, and want immediate visibility into session state and limits without leaving their terminal.
+Terminal-first software engineers on macOS, Linux, and Windows who work across multiple AI coding CLIs — **Claude Code**, **Antigravity CLI (`agy`)**, **Codex CLI**, **Cursor Agent**, and **Gemini CLI** — often across parallel Git branches and worktrees, and want immediate visibility into session state and limits without leaving their terminal.
 
 ## Product Purpose
 
@@ -20,7 +20,7 @@ Omniline is a single-binary Rust statusline for AI coding CLIs. It gives develop
 
 ## Positioning
 
-Unlike single-CLI statusline scripts or shell prompt tools that require Node/Python runtimes, Omniline compiles to one zero-runtime Rust binary that speaks each CLI's native protocol — native `statusLine` command hooks for Claude Code and Antigravity (`agy`), a stdio MCP statusline provider for Codex CLI (verified with `0.172.0`), and a JSON renderer for Gemini CLI — while computing unified quota burn-rate pacing, caching local Git and `[custom.<name>]` shell widgets with TTLs, and shipping an interactive `ratatui` live-preview TUI editor (`omniline edit`) plus `ccstatusline` config import (`omniline import ccstatusline`).
+Unlike single-CLI statusline scripts or shell prompt tools that require Node/Python runtimes, Omniline compiles to one zero-runtime Rust binary that speaks each CLI's native protocol — native `statusLine` command hooks for Claude Code, Antigravity (`agy`), and Cursor Agent, a stdio MCP statusline provider for Codex CLI (verified with `0.172.0`), and a JSON renderer for Gemini CLI — while computing unified quota burn-rate pacing, caching local Git and `[custom.<name>]` shell widgets with TTLs, and shipping an interactive `ratatui` live-preview TUI editor (`omniline edit`) plus `ccstatusline` config import (`omniline import ccstatusline`).
 
 ## Operating Context
 
@@ -43,7 +43,7 @@ Unlike single-CLI statusline scripts or shell prompt tools that require Node/Pyt
 
 ## Evidence on Hand
 
-- Real TUI screenshot: `docs/images/editor.png` (`omniline edit` showing a three-line Antigravity preview with Dracula theme and pill segments).
+- Real terminal recording: `docs/images/demo.gif` (README) and `docs/images/demo.mp4` with `demo-poster.webp` (Pages), rendered by vhs from `docs/demo.tape` using built-in sample sessions: `omniline preview` across Claude Code and Codex, a compact Antigravity layout, then `omniline edit` switching CLI, theme, and segment style. The older still `docs/images/editor.png` is no longer published.
 - Real sample CLI telemetry fixtures in `tests/fixtures/` (`agy-payload-sample.json`, `claude-payload-sample.json`, `gemini-payload-camel.json`, `ccstatusline-config.json`) and theme/preset definitions in `src/theme.rs` and `src/presets.rs`.
 - Published `v0.1.0` release on GitHub Releases, live `abuhamza/homebrew-tap` repository, and RSA-4096 signing key (`packaging/gpg.pub.asc`).
 - Absence to respect: no external customer logos, testimonials, download counters, or third-party press quotes exist — never fabricate them.

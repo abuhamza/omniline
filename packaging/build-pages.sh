@@ -164,7 +164,7 @@ touch "$out_dir/.nojekyll"
 
 install -m 0755 packaging/install.sh "$out_dir/install.sh"
 install -m 0644 packaging/install.ps1 "$out_dir/install.ps1"
-cp docs/images/editor.png "$out_dir/images/editor.png"
+cp docs/images/demo.mp4 docs/images/demo-poster.webp "$out_dir/images/"
 cp packaging/fonts/*.woff2 "$out_dir/fonts/"
 
 sed \
