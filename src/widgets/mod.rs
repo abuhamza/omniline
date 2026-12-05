@@ -344,6 +344,12 @@ fn render_git_diff(workspace: &WorkspaceInfo, config: &Config) -> Option<Rendere
             color,
             60,
         ))
+    } else if git.untracked > 0 {
+        Some(RenderedSegment::single(
+            format!("?{}", git.untracked),
+            color,
+            60,
+        ))
     } else if git.dirty {
         Some(RenderedSegment::single("*", color, 60))
     } else {
