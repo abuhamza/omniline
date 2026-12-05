@@ -448,3 +448,147 @@ fn doctor_live_render_never_runs_custom_widget_commands() {
         "doctor must not execute custom widget commands"
     );
 }
+
+struct NpxSetup {
+    env: TestEnv,
+    _bin_dir: tempfile::TempDir,
+    source: std::path::PathBuf,
+    target: std::path::PathBuf,
+    settings: std::path::PathBuf,
+}
+
+fn npx_setup(configure: impl FnOnce(TestEnv) -> TestEnv) -> NpxSetup {
+    let bin_dir = tempfile::TempDir::new().expect("bin temp dir");
+    create_fake_bin(bin_dir.path(), "claude");
+    let exe = if cfg!(windows) {
+        "omniline.exe"
+    } else {
+        "omniline"
+    };
+    let source = bin_dir
+        .path()
+        .join("_npx/0a1b2c/node_modules/omniline/vendor")
+        .join(exe);
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::write(&source, "npx-binary").unwrap();
+    let env = configure(
+        TestEnv::new()
+            .with_var("PATH", bin_dir.path().to_str().unwrap())
+            .with_binary(&source),
+    );
+    let home = env.home_dir().unwrap();
+    let target = env
+        .env_var("OMNILINE_INSTALL_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.join(".local").join("bin"))
+        .join(exe);
+    let settings = home.join(".claude/settings.json");
+    NpxSetup {
+        env,
+        _bin_dir: bin_dir,
+        source,
+        target,
+        settings,
+    }
+}
+
+#[test]
+fn npx_install_copies_the_binary_to_a_stable_dir_and_wires_that_copy() {
+    let s = npx_setup(|env| env);
+
+    let res = run_cli(&["install", "--cli", "claude"], "", &s.env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert!(
+        res.stdout.contains("copied omniline to"),
+        "stdout: {}",
+        res.stdout
+    );
+    assert_eq!(std::fs::read_to_string(&s.target).unwrap(), "npx-binary");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&s.target).unwrap().permissions().mode();
+        assert_eq!(mode & 0o111, 0o111);
+    }
+    let installed = std::fs::read_to_string(&s.settings).unwrap();
+    assert!(installed.contains(&s.target.to_string_lossy().replace('\\', "\\\\")));
+    assert!(!installed.contains("_npx"));
+    let leftovers: Vec<_> = std::fs::read_dir(s.target.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(leftovers.len(), 1, "leftovers: {leftovers:?}");
+}
+
+#[test]
+fn npx_install_honours_install_dir_and_copies_nothing_on_dry_run_or_cancel() {
+    let custom = tempfile::TempDir::new().unwrap();
+    let dir = custom.path().join("tools");
+    let s = npx_setup(|env| env.with_var("OMNILINE_INSTALL_DIR", dir.to_str().unwrap()));
+    assert!(s.target.starts_with(&dir));
+
+    let dry = run_cli(&["install", "--cli", "claude", "--dry-run"], "", &s.env);
+    assert_eq!(dry.code, 0, "stderr: {}", dry.stderr);
+    assert!(
+        dry.stdout.contains("would copy omniline to"),
+        "stdout: {}",
+        dry.stdout
+    );
+    assert!(!s.target.exists());
+
+    let cancelled = run_cli(&["install"], "n\n", &s.env);
+    assert_eq!(cancelled.code, 0, "stderr: {}", cancelled.stderr);
+    assert!(cancelled.stdout.contains("Install cancelled."));
+    assert!(!s.target.exists());
+    assert!(!s.settings.exists());
+
+    let explicit = s.source.parent().unwrap().join("explicit");
+    let overridden = run_cli(
+        &[
+            "install",
+            "--cli",
+            "claude",
+            "--binary",
+            explicit.to_str().unwrap(),
+        ],
+        "",
+        &s.env,
+    );
+    assert_eq!(overridden.code, 0, "stderr: {}", overridden.stderr);
+    assert!(!s.target.exists());
+}
+
+#[test]
+fn npx_install_keeps_a_same_or_newer_copy_and_replaces_an_older_one() {
+    let current = env!("CARGO_PKG_VERSION");
+    for (existing, expect_replaced) in [
+        ("omniline 9.9.9".to_string(), false),
+        (format!("omniline {current}"), false),
+        ("omniline 0.0.1".to_string(), true),
+        ("not omniline".to_string(), true),
+    ] {
+        let probe = existing.clone();
+        let s = npx_setup(move |env| {
+            let home = env.home_dir().unwrap();
+            let exe = if cfg!(windows) {
+                "omniline.exe"
+            } else {
+                "omniline"
+            };
+            env.with_binary_version(home.join(".local").join("bin").join(exe), &probe)
+        });
+        std::fs::create_dir_all(s.target.parent().unwrap()).unwrap();
+        std::fs::write(&s.target, "existing").unwrap();
+
+        let res = run_cli(&["install", "--cli", "claude"], "", &s.env);
+        assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+        let contents = std::fs::read_to_string(&s.target).unwrap();
+        if expect_replaced {
+            assert_eq!(contents, "npx-binary", "existing: {existing}");
+        } else {
+            assert_eq!(contents, "existing", "existing: {existing}");
+        }
+        let installed = std::fs::read_to_string(&s.settings).unwrap();
+        assert!(!installed.contains("_npx"));
+    }
+}
