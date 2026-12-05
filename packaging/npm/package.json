@@ -1,11 +1,27 @@
 {
   "name": "omniline",
   "version": "0.5.0",
-  "description": "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, and Codex CLI",
+  "description": "Unified Rust statusline for Claude Code, Codex CLI, Antigravity (agy), Cursor Agent, and Gemini CLI",
+  "keywords": [
+    "statusline",
+    "status-line",
+    "claude-code",
+    "codex",
+    "codex-cli",
+    "gemini-cli",
+    "antigravity",
+    "cursor",
+    "cli",
+    "terminal"
+  ],
+  "homepage": "https://abuhamza.github.io/omniline/",
+  "bugs": {
+    "url": "https://github.com/abuhamza/omniline/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/abuhamza/omniline.git"
+    "url": "git+https://github.com/abuhamza/omniline.git"
   },
   "bin": {
     "omniline": "bin/omniline.js"
@@ -15,7 +31,8 @@
   },
   "files": [
     "bin/",
-    "scripts/"
+    "scripts/",
+    "README.md"
   ],
   "engines": {
     "node": ">=18"
