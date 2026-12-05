@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/abuhamza/omniline/compare/v0.5.0...v0.6.0) (2026-12-05)
+
+
+### Features
+
+* **install:** handle npm and npx installs natively ([#41](https://github.com/abuhamza/omniline/issues/41)) ([314a253](https://github.com/abuhamza/omniline/commit/314a253424c1b4cd0c1a41d7b4d5bb30691a5dbb))
+* **npm:** publish the npm wrapper and automate it in releases ([#39](https://github.com/abuhamza/omniline/issues/39)) ([52c2f8e](https://github.com/abuhamza/omniline/commit/52c2f8e79c352885090cba6409860efc5fd50fac))
+
+
+### Bug Fixes
+
+* honest quota and Git markers, live doctor latency, smaller release binary ([#38](https://github.com/abuhamza/omniline/issues/38)) ([a0403f6](https://github.com/abuhamza/omniline/commit/a0403f621cf3500ff1db8638d930a7e635e87a71))
+
 ## [0.5.0](https://github.com/abuhamza/omniline/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
