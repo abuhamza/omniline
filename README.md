@@ -32,6 +32,14 @@ powershell -ExecutionPolicy ByPass -c "irm https://abuhamza.github.io/omniline/i
 
 The [PowerShell installer](packaging/install.ps1) verifies the SHA-256 checksum, installs `omniline.exe` into `%USERPROFILE%\.local\bin`, and adds it to your user `Path`. Update later with `omniline update`.
 
+### npm (Node.js 18 or later)
+
+```sh
+npx omniline install
+```
+
+Wires omniline into the CLIs it detects without a global install. Because npm may prune the npx cache, `install` first copies the binary to `~/.local/bin` (or `$OMNILINE_INSTALL_DIR`) and points your CLIs there; update that copy with `omniline update`. For a global install, run `npm install -g omniline` and update it with `npm install -g omniline@latest`. The [npm package](https://www.npmjs.com/package/omniline) downloads the matching release binary and verifies its SHA-256 checksum.
+
 ### Homebrew (macOS and Linux)
 
 ```sh
@@ -70,6 +78,7 @@ scoop install https://abuhamza.github.io/omniline/omniline.json
 - **Homebrew:** `brew upgrade omniline`
 - **APT / DNF:** `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade omniline`
 - **Scoop:** `scoop update omniline`
+- **npm:** `npm install -g omniline@latest` for a global install; a copy set up by `npx omniline install` updates with `omniline update`.
 
 ## Set up your statusline
 
