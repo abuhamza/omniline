@@ -13,6 +13,7 @@ pub struct TestEnv {
     cwd: PathBuf,
     vars: HashMap<String, String>,
     binary_path: PathBuf,
+    binary_versions: HashMap<PathBuf, String>,
 }
 
 impl TestEnv {
@@ -26,7 +27,14 @@ impl TestEnv {
             now: Mutex::new(UNIX_EPOCH + Duration::from_secs(1_796_000_000)),
             vars: HashMap::new(),
             binary_path: PathBuf::from("/usr/local/bin/omniline"),
+            binary_versions: HashMap::new(),
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn with_binary_version(mut self, path: impl Into<PathBuf>, output: &str) -> Self {
+        self.binary_versions.insert(path.into(), output.to_string());
+        self
     }
 
     #[allow(dead_code)]
@@ -101,6 +109,10 @@ impl RuntimeEnv for TestEnv {
 
     fn binary_path(&self) -> Option<PathBuf> {
         Some(self.binary_path.clone())
+    }
+
+    fn binary_version_output(&self, path: &std::path::Path) -> Option<String> {
+        self.binary_versions.get(path).cloned()
     }
 }
 

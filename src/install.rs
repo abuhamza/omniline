@@ -1,3 +1,4 @@
+mod npx;
 mod picker;
 
 use std::io::{BufRead, Write};
@@ -137,14 +138,17 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
             return 1;
         }
     };
+    let mut npx_source = None;
     if opts.binary.is_none() && detect_install_channel(&bin_path, env) == InstallChannel::Npx {
-        let _ = writeln!(
-            stderr,
-            "omniline: {} is in the npx cache, which npm may prune; host CLIs would lose their statusline.\n\
-             Run 'npx omniline install' (it copies the binary to ~/.local/bin), or pass --binary <stable path>.",
-            bin_path.display()
-        );
-        return 1;
+        let Some(target) = npx::stable_target(&bin_path, env) else {
+            let _ = writeln!(
+                stderr,
+                "omniline: {} is in the npx cache; pass --binary <stable path>",
+                bin_path.display()
+            );
+            return 1;
+        };
+        npx_source = Some(std::mem::replace(&mut bin_path, target));
     }
     if bin_path.is_relative() && (bin_path.components().count() > 1 || bin_path.is_file()) {
         let Some(cwd) = env.current_dir() else {
@@ -225,6 +229,34 @@ pub fn run_install<R: BufRead, W: Write, E: Write>(
             }
         }
     };
+
+    if let Some(source) = &npx_source
+        && targets.iter().any(|cli| *cli != CliKind::Gemini)
+    {
+        if opts.dry_run {
+            let _ = writeln!(
+                stdout,
+                "would copy omniline to {bin_str} (the npx cache is temporary)"
+            );
+        } else {
+            match npx::ensure_stable_copy(source, &bin_path, env) {
+                Ok(npx::CopyOutcome::Copied) => {
+                    let _ = writeln!(
+                        stdout,
+                        "copied omniline to {bin_str} (the npx cache is temporary)"
+                    );
+                }
+                Ok(npx::CopyOutcome::KeptSameOrNewer(Some(newer))) => {
+                    let _ = writeln!(stdout, "keeping the newer omniline {newer} at {bin_str}");
+                }
+                Ok(npx::CopyOutcome::KeptSameOrNewer(None)) => {}
+                Err(msg) => {
+                    let _ = writeln!(stderr, "omniline: {msg}");
+                    return 1;
+                }
+            }
+        }
+    }
 
     for cli in &targets {
         if *cli == CliKind::Gemini {

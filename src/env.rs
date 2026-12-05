@@ -1,5 +1,5 @@
 use std::io::{self, IsTerminal};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub trait RuntimeEnv: Sync {
@@ -16,6 +16,19 @@ pub trait RuntimeEnv: Sync {
 
     fn binary_path(&self) -> Option<PathBuf> {
         std::env::current_exe().ok()
+    }
+
+    /// Stdout of `<path> --version`, or `None` if it cannot be run.
+    fn binary_version_output(&self, path: &Path) -> Option<String> {
+        let out = std::process::Command::new(path)
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     fn is_in_path(&self, bin: &str) -> bool {
