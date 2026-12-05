@@ -8,6 +8,23 @@ One configurable terminal statusline for **Claude Code**, **Antigravity CLI**, *
 
 `omniline preview` and `omniline edit` with built-in sample sessions. Re-record with `vhs docs/demo.tape`.
 
+<details>
+<summary>In real sessions</summary>
+
+**Claude Code**
+
+![Claude Code summarizes the sample app README. Omniline shows the model, Git branch and diff, token usage, and context below the prompt.](docs/images/session-claude.gif)
+
+**Codex**
+
+![Codex summarizes the sample app README. The Omniline footer shows the model, Git branch and diff, token usage, and context.](docs/images/session-codex.gif)
+
+**Antigravity**
+
+![Antigravity summarizes the sample app README. Omniline shows the model, Git branch and diff, token usage, and context below the prompt.](docs/images/session-agy.gif)
+
+</details>
+
 ## Install
 
 Pick one. Each downloads a prebuilt binary and verifies its SHA-256 checksum. Git is optional and enables the workspace widgets.

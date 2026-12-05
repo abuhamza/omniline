@@ -883,17 +883,31 @@
       background: var(--color-well);
     }
 
-    .editor-frame figcaption {
-      padding: 12px 16px;
-      border-top: 1px solid var(--color-bezel);
-      font-size: 0.88rem;
+    .demo-picker:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--color-bezel);
       color: var(--color-ink-muted);
+      font-size: 0.88rem;
+      font-weight: 600;
     }
 
-    .editor-frame figcaption code {
-      font-family: var(--font-mono);
-      font-size: 0.86em;
+    .demo-picker select {
+      min-height: 44px;
+      min-width: 0;
+      padding: 0 12px;
+      color-scheme: dark;
+      background: var(--color-well);
       color: var(--color-ink);
+      border: 1px solid var(--color-bezel-strong);
+      border-radius: var(--radius-sm);
+      font: inherit;
+    }
+
+    .demo-picker select:hover {
+      border-color: var(--color-amber);
     }
 
     .setup-panel {
@@ -1442,10 +1456,16 @@
 
         <div class="editor-grid">
           <figure class="editor-frame">
-            <video id="demo-video" width="1200" height="640" controls muted loop playsinline preload="metadata" poster="images/demo-poster.webp" aria-label="Terminal recording: omniline preview renders the same config for Claude Code and Codex, then a compact Antigravity layout at 60 columns; omniline edit then switches the sample CLI, theme, and segment style with a live preview.">
-              <source src="images/demo.mp4" type="video/mp4">
-            </video>
-            <figcaption>Real terminal recording of <code>omniline preview</code> and <code>omniline edit</code> with built-in sample sessions. Plays on its own unless your system asks for reduced motion.</figcaption>
+            <figcaption class="demo-picker" id="demo-picker" hidden>
+              <label for="demo-recording">Recording</label>
+              <select id="demo-recording" aria-controls="demo-video">
+                <option value="demo" data-label="Omniline preview and interactive configuration with built-in sample sessions." selected>Sample demo</option>
+                <option value="session-claude" data-label="Claude Code summarizes the sample app README with Omniline below its prompt.">Claude Code</option>
+                <option value="session-codex" data-label="Codex summarizes the sample app README with Omniline in its footer.">Codex</option>
+                <option value="session-agy" data-label="Antigravity summarizes the sample app README with Omniline below its prompt.">Antigravity</option>
+              </select>
+            </figcaption>
+            <video id="demo-video" width="1200" height="640" controls muted playsinline preload="metadata" src="images/demo.mp4" poster="images/demo-poster.webp" aria-label="Omniline preview and interactive configuration with built-in sample sessions."></video>
           </figure>
 
           <div class="setup-panel">
@@ -1711,31 +1731,17 @@ omniline doctor</code></pre>
         ]
       };
 
-      // Demo recording: play while visible unless reduced motion is requested.
       var demoVideo = document.getElementById("demo-video");
-      var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      if (demoVideo && "IntersectionObserver" in window && !reduceMotion.matches) {
-        var userPaused = false;
-        var autoPausing = false;
-        // pause() dispatches its event asynchronously, so the marker is
-        // cleared here rather than right after the call.
-        demoVideo.addEventListener("pause", function () {
-          if (autoPausing) autoPausing = false;
-          else userPaused = true;
+      var demoRecording = document.getElementById("demo-recording");
+      if (demoVideo && demoRecording) {
+        demoRecording.addEventListener("change", function () {
+          var selected = demoRecording.selectedOptions[0];
+          var file = "images/" + selected.value;
+          demoVideo.poster = file + "-poster.webp";
+          demoVideo.setAttribute("aria-label", selected.dataset.label);
+          demoVideo.src = file + ".mp4";
         });
-        demoVideo.addEventListener("play", function () {
-          userPaused = false;
-        });
-        new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting && !userPaused) {
-              demoVideo.play().catch(function () {});
-            } else if (!entry.isIntersecting && !demoVideo.paused) {
-              autoPausing = true;
-              demoVideo.pause();
-            }
-          });
-        }, { threshold: 0.4 }).observe(demoVideo);
+        document.getElementById("demo-picker").hidden = false;
       }
 
       // Multiviewer bay selection
