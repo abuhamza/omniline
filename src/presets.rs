@@ -11,7 +11,7 @@ pub struct BuiltinPreset {
 }
 
 const PRESET_DEFAULT: &str = r#"# omniline configuration — default preset
-# Docs: https://github.com/abuhamza/omniline
+# Docs: https://github.com/abuhamza/omniline/blob/main/docs/configuration.md
 # Themes: catppuccin | tokyo-night | nord | dracula | gruvbox | ansi
 # Styles: plain | powerline | pills
 
