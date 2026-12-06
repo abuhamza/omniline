@@ -26,7 +26,8 @@ use clap::Parser;
 
 use crate::adapters::{ParseOutcome, parse_payload};
 use crate::capture::capture_to_disk;
-use crate::cli::{Cli, Command, ImportSource, McpTarget, PresetAction};
+use crate::cli::{Cli, Command, ConfigAction, ImportSource, McpTarget, PresetAction};
+use crate::config::validate::run_validation;
 use crate::config::{
     Config, load_config, resolve_config_path, write_config_atomically, write_config_create_new,
 };
@@ -358,6 +359,9 @@ where
             run_uninstall(&opts, stdout, stderr, env)
         }
         Command::Doctor { config } => run_doctor(config.as_deref(), stdout, stderr, env),
+        Command::Config {
+            action: ConfigAction::Validate { config, json },
+        } => run_validation(config.as_deref(), json, stdout, env),
         Command::Edit { config } => match tui::run_interactive_edit(config.as_deref(), env) {
             Ok(()) => 0,
             Err(msg) => {

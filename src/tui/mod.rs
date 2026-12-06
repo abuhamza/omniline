@@ -17,7 +17,9 @@
 //! │   Line 3                               │ Selected widget: model                       │
 //! │     [1] repo                           │   enabled: yes  (Space toggles)              │
 //! └────────────────────────────────────────┴──────────────────────────────────────────────┘
-//!  [↑↓] Sel [a] Add [d] Del [KJ] Mov [c] CLI [-+] W [tynp] Look [s] Save [q] Quit
+//!  [s] Save [q] Quit [p] Preset [c] CLI [-+] Width
+//!  [↑↓] Select [a] Add [d] Delete [KJ] Move [tyn] Look
+//!  [saved] Ready
 //! ```
 
 use std::collections::BTreeSet;
@@ -62,6 +64,7 @@ pub struct EditorApp {
     pub selected_widget: usize,
     pub preview_cli: CliKind,
     pub preview_width: u16,
+    auto_preview_width: bool,
     pub preview_scroll_x: u16,
     pub preview_scroll_y: u16,
     pub preset_idx: usize,
@@ -95,6 +98,7 @@ impl EditorApp {
             selected_widget: 0,
             preview_cli: CliKind::Agy,
             preview_width: 100,
+            auto_preview_width: true,
             preview_scroll_x: 0,
             preview_scroll_y: 0,
             preset_idx: 0,
@@ -184,12 +188,15 @@ impl EditorApp {
                 self.status_message = format!("Preview CLI: {}", self.preview_cli);
             }
             KeyCode::Char('-') | KeyCode::Char('[') => {
-                self.preview_width = self.preview_width.saturating_sub(10).max(30);
-                self.status_message = format!("Preview width: {}", self.preview_width);
+                self.set_preview_width(self.preview_width.saturating_sub(10));
             }
             KeyCode::Char('+') | KeyCode::Char('=') | KeyCode::Char(']') => {
-                self.preview_width = (self.preview_width + 10).min(200);
-                self.status_message = format!("Preview width: {}", self.preview_width);
+                self.set_preview_width(self.preview_width.saturating_add(10));
+            }
+            KeyCode::Char('0') => {
+                self.auto_preview_width = true;
+                self.preview_scroll_x = 0;
+                self.status_message = "Preview matches the pane".to_string();
             }
             KeyCode::Char('t') => {
                 let idx = ThemeName::ALL
@@ -236,6 +243,13 @@ impl EditorApp {
             }
             _ => {}
         }
+    }
+
+    fn set_preview_width(&mut self, width: u16) {
+        self.auto_preview_width = false;
+        self.preview_width = width.clamp(30, 200);
+        self.preview_scroll_x = 0;
+        self.status_message = format!("Preview width: {}", self.preview_width);
     }
 
     fn handle_picker_key(&mut self, key: KeyEvent, picker_idx: usize) {
@@ -555,23 +569,35 @@ where
     I: IntoIterator<Item = KeyEvent>,
 {
     let mut terminal = Terminal::new(backend).map_err(|e| format!("terminal init failed: {e}"))?;
-    let now_unix = system_time_to_unix(env.now());
-    terminal
-        .draw(|f| app.draw(f, env, now_unix))
-        .map_err(|e| format!("initial draw failed: {e}"))?;
+    redraw(&mut terminal, app, env)?;
 
     for key in events {
         app.handle_key(key);
-        let now_unix = system_time_to_unix(env.now());
-        terminal
-            .draw(|f| app.draw(f, env, now_unix))
-            .map_err(|e| format!("draw failed: {e}"))?;
+        redraw(&mut terminal, app, env)?;
         if app.should_quit {
             break;
         }
     }
 
     Ok(terminal)
+}
+
+fn redraw<B: Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut EditorApp,
+    env: &dyn RuntimeEnv,
+) -> Result<(), String> {
+    if app.auto_preview_width {
+        let size = terminal
+            .size()
+            .map_err(|e| format!("could not read terminal size: {e}"))?;
+        app.preview_width = size.width.saturating_sub(2).max(1);
+    }
+    let now_unix = system_time_to_unix(env.now());
+    terminal
+        .draw(|frame| app.draw(frame, env, now_unix))
+        .map_err(|e| format!("draw failed: {e}"))?;
+    Ok(())
 }
 
 struct TerminalGuard;
@@ -607,10 +633,7 @@ pub fn run_interactive_edit(
         Terminal::new(backend).map_err(|e| format!("failed to initialize terminal: {e}"))?;
 
     loop {
-        let now_unix = system_time_to_unix(env.now());
-        terminal
-            .draw(|f| app.draw(f, env, now_unix))
-            .map_err(|e| format!("draw failed: {e}"))?;
+        redraw(&mut terminal, &mut app, env)?;
 
         if app.should_quit {
             break;

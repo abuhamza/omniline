@@ -10,7 +10,14 @@ Dispatch **Release** on the branch or tag you want to test, with `draft_tag` emp
 
 Release Please needs permission to open a release PR. For automatic PR CI, set `RELEASE_PLEASE_TOKEN` to a fine-grained personal access token scoped to this repository with contents, issues, and pull requests write access. If Release Please uses the built-in `GITHUB_TOKEN`, enable Actions-created pull requests and select **Approve workflows to run** in the release PR’s merge box when prompted. A bot update can require approval again. See [Release Please credentials](https://github.com/googleapis/release-please-action#github-credentials) and [GitHub Actions trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
 
-Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
+Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, attests the packages listed in the checksum manifest, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
+
+Verify a download from a release produced by this workflow with:
+
+```sh
+gh attestation verify ./omniline-vX.Y.Z-x86_64-unknown-linux-musl.tar.gz \
+  --repo abuhamza/omniline --signer-workflow abuhamza/omniline/.github/workflows/release.yml
+```
 
 GitHub Releases provides the binary packages. Pages, Homebrew, and crates.io run independently after the GitHub release is public.
 
@@ -33,5 +40,7 @@ gh api --method PUT repos/abuhamza/omniline/branches/main/protection \
 ```
 
 The rule requires a pull request and an up-to-date **CI gate**, applies to administrators, and blocks force pushes and branch deletion. The approval count is zero for a solo maintainer. Keep Actions token permissions read-only by default and leave fork workflows on the `pull_request` event.
+
+CodeQL uses GitHub's default setup. Dependency Review checks pull requests for newly introduced high or critical vulnerabilities across dependency scopes. Keep both outside the required CI gate until the intended coverage is verified on contributor PRs. [CodeQL default setup](https://docs.github.com/en/code-security/concepts/code-scanning/setup-types) · [Dependency Review](https://github.com/actions/dependency-review-action)
 
 Review the repository's branches, tags, issues, and existing Actions output before changing visibility. [GitHub's visibility settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) and [branch protection guide](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule).

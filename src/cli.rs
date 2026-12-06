@@ -139,6 +139,11 @@ pub enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+    /// Check a TOML configuration without applying it
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
     /// Launch the interactive ratatui live-preview statusline configurator
     Edit {
         /// Path to an explicit TOML configuration file
@@ -147,6 +152,19 @@ pub enum Command {
     },
     /// Update omniline to the latest release
     Update,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigAction {
+    /// Check types, keys, CLI overrides, and layout widget names
+    Validate {
+        /// Path to the TOML file (defaults to omniline's usual config path)
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Emit machine-readable JSON diagnostics
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

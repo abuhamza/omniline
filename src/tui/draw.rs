@@ -12,7 +12,7 @@ impl EditorApp {
             .constraints([
                 Constraint::Length(desired_preview_h),
                 Constraint::Min(8),
-                Constraint::Length(2),
+                Constraint::Length(3),
             ])
             .split(area);
 
@@ -128,11 +128,9 @@ impl EditorApp {
                 self.config.theme.as_str(),
                 self.config.style.as_str()
             )),
-            Line::from(format!("NF: {nf} (n) | Next layout: {next_preset} (p)")),
-            Line::from(format!(
-                "CLI: {} (c) | Width: {} (-/+)",
-                self.preview_cli, self.preview_width
-            )),
+            Line::from(format!("Next preset: {next_preset} (p)")),
+            Line::from(format!("Nerd Fonts: {nf} (n)")),
+            Line::from("Fit preview to pane (0)"),
             Line::from(Span::styled(
                 format!(
                     "Widget: {selected_name} [{}] (Space)",
@@ -157,9 +155,8 @@ impl EditorApp {
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
         let dirty_mark = if self.dirty { "[modified]" } else { "[saved]" };
         let footer = Paragraph::new(vec![
-            Line::from(
-                " [↑↓] Sel [a] Add [d] Del [KJ] Mov [c] CLI [-+] W [tynp] Look [s] Save [q] Quit",
-            ),
+            Line::from(" [s] Save [q] Quit [p] Preset [c] CLI [-+] Width"),
+            Line::from(" [↑↓] Select [a] Add [d] Delete [KJ] Move [tyn] Look"),
             Line::from(format!(" {dirty_mark} {}", self.status_message)),
         ]);
         frame.render_widget(footer, area);

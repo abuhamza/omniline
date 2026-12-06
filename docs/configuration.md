@@ -9,6 +9,18 @@ Most commands also take `--config <path>` to use a different file. `omniline ini
 
 Every key is optional. A missing key keeps its default, and unknown keys are ignored. Without any config file, Omniline uses the defaults in the tables below; note that `omniline init` writes the `default` preset, which sets `theme = "catppuccin"`.
 
+### Review a proposed config
+
+Give your coding assistant this reference and ask for a candidate TOML file alongside your existing config. Ask it to keep your comments and unrelated settings, then check the candidate before applying the diff:
+
+```sh
+omniline config validate --config candidate.toml --json
+omniline preview --config candidate.toml --cli claude --width 50
+omniline preview --config candidate.toml --cli codex --width 90
+```
+
+Validation reports unknown keys, widget names, CLI overrides, and file or type errors. JSON results contain `ok`, `using_defaults`, and a list of diagnostics with `code`, `path`, and `message`. TOML errors include one-based `line` and `column` when the parser identifies a source position. A missing default config is valid and sets `using_defaults` to true. An invalid or unreadable file, including a missing file passed explicitly with `--config`, exits with status one. A recognized widget can still hide when the selected CLI lacks its telemetry. Validation and sample previews read the file without applying it or running custom widget commands. Review the diff before replacing your live config.
+
 ```toml
 theme = "catppuccin"
 style = "pills"
