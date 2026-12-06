@@ -111,7 +111,7 @@ A dash means the CLI does not report that data, so the widget hides there. The [
 | `mode` | – | yes | when reported | yes | – |
 | `agent_state` | – | yes | yes | – | – |
 | `tokens` | yes | yes | yes | – | when the payload has token totals |
-| `context_bar` | yes | yes | yes | estimate | when the payload has context usage |
+| `context_bar` | yes | yes | yes | estimate | when the payload has the window size or context usage |
 | `quota` | when Claude reports rate limits | yes | when Codex reports rate limits | – | – |
 | `cost` | yes | – | when reported | – | – |
 | `session_clock` | yes | from the session transcript | yes | from the session transcript | when the payload has session timing or a transcript |
@@ -128,7 +128,7 @@ Active model, with the reasoning effort in parentheses when the CLI reports one.
 
 ### `context_bar`
 
-Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when the CLI flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Priority 95. Default color blue. Cursor supplies an estimate.
+Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when the CLI flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Before the first request, when the CLI reports the window size but no usage yet (Claude Code does this), it shows `Context: [░░░░░░░░░░░░░░░░] –/1.0M` (compact: `Ctx –`) rather than a misleading 0%. Priority 95. Default color blue. Cursor supplies an estimate.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

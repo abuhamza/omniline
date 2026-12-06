@@ -4,6 +4,7 @@ use common::{TestEnv, run_cli, strip_ansi};
 
 const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
 const CLAUDE_FIXTURE: &str = include_str!("fixtures/claude-payload-sample.json");
+const CLAUDE_PRE_PROMPT_FIXTURE: &str = include_str!("fixtures/claude-payload-pre-prompt.json");
 const CURSOR_FIXTURE: &str = include_str!("fixtures/cursor-payload-sample.json");
 const GEMINI_CAMEL_FIXTURE: &str = include_str!("fixtures/gemini-payload-camel.json");
 const GEMINI_SNAKE_FIXTURE: &str = include_str!("fixtures/gemini-payload-snake.json");
@@ -320,4 +321,37 @@ show_effort = "not-a-bool"
         res.stderr
     );
     assert!(strip_ansi(&res.stdout).contains("Claude Opus 4.6"));
+}
+
+#[test]
+fn claude_pre_prompt_payload_shows_context_window_size_with_unknown_usage() {
+    // Captured from Claude Code 2.1.337 before the first prompt: the window size is
+    // known but `used_percentage` and `current_usage` are null until the first API call.
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    let res = run_cli(
+        &["render", "--cli", "claude", "--width", "200"],
+        CLAUDE_PRE_PROMPT_FIXTURE,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Opus 5.5 (medium) | Context: [░░░░░░░░░░░░░░░░] –/1.0M"
+    );
+}
+
+#[test]
+fn claude_pre_prompt_context_bar_compacts_without_a_percentage() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    let res = run_cli(
+        &["render", "--cli", "claude", "--width", "30"],
+        CLAUDE_PRE_PROMPT_FIXTURE,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let plain = strip_ansi(&res.stdout);
+    assert!(plain.contains("Ctx –"), "{plain}");
+    assert!(!plain.contains('%'), "{plain}");
 }
