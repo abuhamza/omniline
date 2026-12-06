@@ -4,6 +4,21 @@
 
 **Keep your model, context, and Git worktree in view when you switch coding agents.** Omniline shares one statusline layout across **Claude Code**, **Codex CLI**, **Antigravity CLI**, and **legacy Cursor Agent**. It shows rolling quota and reset timing when your CLI provides them. Gemini CLI can render from piped JSON.
 
+[Install Omniline](#install) · [See it in real sessions](#live-sessions)
+
+![Claude Code and Codex summarize a sample app in the cart and totals Git worktrees. Both statuslines show the active model, context usage, and worktree. The cart pane narrows to 50 columns and keeps all three visible.](docs/images/session-worktrees.gif)
+
+Live Claude Code and Codex sessions in two Git worktrees using one `config.toml`. [Recording setup](docs/recordings/worktrees.tape)
+
+<details>
+<summary>Preview and editor demo</summary>
+
+![Omniline previews one configuration for Claude Code and Codex, then shows a compact Antigravity layout at 60 columns. The editor switches the sample CLI, theme, and segment style and displays each change in the preview.](docs/images/demo.gif)
+
+`omniline preview` and `omniline edit` with built-in sample sessions. Re-record with `vhs docs/demo.tape`.
+
+</details>
+
 ## Install
 
 **With Node.js 18 or later**, download the prebuilt binary and choose which installed CLIs to set up:
@@ -12,13 +27,15 @@
 npx omniline install
 ```
 
+The installer copies the binary to `~/.local/bin` or `$OMNILINE_INSTALL_DIR` so CLI hooks survive an npm cache cleanup. Update that copy with `omniline update`.
+
 **macOS or Linux**, install the binary and then choose your CLIs:
 
 ```sh
 curl -fsSL https://abuhamza.github.io/omniline/install.sh | sh
 ```
 
-Run `omniline install` once the installer finishes. Follow its PATH instructions if the command is missing.
+Run `omniline install` once the installer finishes. If Bash or Zsh cannot find it, run `export PATH="$HOME/.local/bin:$PATH"`. In Fish, use `fish_add_path "$HOME/.local/bin"`.
 
 **Windows**, install the binary in PowerShell, reopen the shell if needed, then choose your CLIs:
 
@@ -37,24 +54,26 @@ All three paths verify the binary archive's SHA-256 checksum. Prebuilt Linux ARM
 
 For scripted setup, use repeatable flags such as `omniline install --cli claude --cli codex` or use `--all` for all detected hosts. Add `--dry-run` to see which settings would change.
 
+<a id="live-sessions"></a>
+
 <details>
 <summary>See Omniline in real sessions</summary>
 
 **Claude Code**
 
-![Omniline below a live Claude Code prompt](docs/images/session-claude.gif)
+![Claude Code summarizes the sample app README. Omniline shows the model, Git branch and diff, token usage, and context below the prompt.](docs/images/session-claude.gif)
 
 **Codex**
 
-![Omniline in a live Codex footer](docs/images/session-codex.gif)
+![Codex summarizes the sample app README. The Omniline footer shows the model, Git branch and diff, token usage, and context.](docs/images/session-codex.gif)
 
 **Antigravity**
 
-![Omniline below a live Antigravity prompt](docs/images/session-agy.gif)
+![Antigravity summarizes the sample app README. Omniline shows the model, Git branch and diff, token usage, and context below the prompt.](docs/images/session-agy.gif)
 
 **Legacy Cursor Agent**
 
-![Omniline below a live Cursor Agent prompt](docs/images/session-cursor.gif)
+![Cursor Agent summarizes the sample app README. Omniline shows the model, Git branch and diff, and estimated context usage below the prompt.](docs/images/session-cursor.gif)
 
 </details>
 
@@ -133,8 +152,6 @@ Open a new shell if your current session has already loaded its completion confi
 Run `omniline edit` to try presets and save your layout. Run `omniline preview --width 80` to compare sample sessions or `omniline init` to write a starter config for direct editing.
 
 If you're editing TOML directly or with an assistant, [validate and preview a candidate config](docs/configuration.md#review-a-proposed-config) before applying it.
-
-![Omniline previews one config across hosts and edits the layout interactively](docs/images/demo.gif)
 
 The default config lives at `~/.config/omniline/config.toml` on macOS and Linux, or `%APPDATA%\omniline\config.toml` on Windows. Set `XDG_CONFIG_HOME` to use a different config root. Widgets hide when their telemetry is unavailable, and previews can simulate narrower terminal widths. The [configuration reference](docs/configuration.md) lists every key, widget option, and default.
 

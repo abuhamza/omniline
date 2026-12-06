@@ -18,6 +18,8 @@
 //! │     [1] repo                           │   enabled: yes  (Space toggles)              │
 //! └────────────────────────────────────────┴──────────────────────────────────────────────┘
 //!  [s] Save [q] Quit [p] Preset [c] CLI [-+] Width
+//!  [↑↓] Select [a] Add [d] Delete [KJ] Move [tyn] Look
+//!  [saved] Ready
 //! ```
 
 use std::collections::BTreeSet;
@@ -567,23 +569,35 @@ where
     I: IntoIterator<Item = KeyEvent>,
 {
     let mut terminal = Terminal::new(backend).map_err(|e| format!("terminal init failed: {e}"))?;
-    let now_unix = system_time_to_unix(env.now());
-    terminal
-        .draw(|f| app.draw(f, env, now_unix))
-        .map_err(|e| format!("initial draw failed: {e}"))?;
+    redraw(&mut terminal, app, env)?;
 
     for key in events {
         app.handle_key(key);
-        let now_unix = system_time_to_unix(env.now());
-        terminal
-            .draw(|f| app.draw(f, env, now_unix))
-            .map_err(|e| format!("draw failed: {e}"))?;
+        redraw(&mut terminal, app, env)?;
         if app.should_quit {
             break;
         }
     }
 
     Ok(terminal)
+}
+
+fn redraw<B: Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut EditorApp,
+    env: &dyn RuntimeEnv,
+) -> Result<(), String> {
+    if app.auto_preview_width {
+        let size = terminal
+            .size()
+            .map_err(|e| format!("could not read terminal size: {e}"))?;
+        app.preview_width = size.width.saturating_sub(2).max(1);
+    }
+    let now_unix = system_time_to_unix(env.now());
+    terminal
+        .draw(|frame| app.draw(frame, env, now_unix))
+        .map_err(|e| format!("draw failed: {e}"))?;
+    Ok(())
 }
 
 struct TerminalGuard;
@@ -619,10 +633,7 @@ pub fn run_interactive_edit(
         Terminal::new(backend).map_err(|e| format!("failed to initialize terminal: {e}"))?;
 
     loop {
-        let now_unix = system_time_to_unix(env.now());
-        terminal
-            .draw(|f| app.draw(f, env, now_unix))
-            .map_err(|e| format!("draw failed: {e}"))?;
+        redraw(&mut terminal, &mut app, env)?;
 
         if app.should_quit {
             break;

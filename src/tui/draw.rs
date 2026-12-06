@@ -3,11 +3,8 @@
 use super::*;
 
 impl EditorApp {
-    pub fn draw(&mut self, frame: &mut Frame, env: &dyn RuntimeEnv, now_unix: i64) {
+    pub fn draw(&self, frame: &mut Frame, env: &dyn RuntimeEnv, now_unix: i64) {
         let area = frame.area();
-        if self.auto_preview_width {
-            self.preview_width = area.width.saturating_sub(2).max(1);
-        }
         let desired_preview_h = (self.config.lines.len() as u16 + 2)
             .clamp(5, (area.height / 3).saturating_add(2).max(5));
         let vertical = Layout::default()

@@ -71,7 +71,7 @@ lines = [["model", "custom.example", "quota"]]
     assert_eq!(valid.code, 0, "{}", valid.stdout);
     assert_eq!(
         serde_json::from_str::<Value>(&valid.stdout).unwrap(),
-        serde_json::json!({"ok": true, "diagnostics": []})
+        serde_json::json!({"ok": true, "using_defaults": false, "diagnostics": []})
     );
 
     env.write_config("[overrides.cursor]\nlines = 3");
@@ -80,4 +80,47 @@ lines = [["model", "custom.example", "quota"]]
     let report: Value = serde_json::from_str(&invalid.stdout).unwrap();
     assert_eq!(report["diagnostics"][0]["code"], "invalid_config");
     assert_eq!(report["diagnostics"][0]["path"], "overrides.cursor");
+}
+
+#[test]
+fn implicit_missing_config_uses_defaults_and_explicit_missing_file_fails() {
+    let env = TestEnv::new();
+    let default = run_cli(&["config", "validate", "--json"], "", &env);
+    assert_eq!(default.code, 0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&default.stdout).unwrap(),
+        serde_json::json!({"ok": true, "using_defaults": true, "diagnostics": []})
+    );
+    let plain = run_cli(&["config", "validate"], "", &env);
+    assert!(plain.stdout.contains("Using built-in defaults"));
+
+    let missing_path = env.root.path().join("missing.toml");
+    let explicit = run_cli(
+        &[
+            "config",
+            "validate",
+            "--config",
+            missing_path.to_str().unwrap(),
+            "--json",
+        ],
+        "",
+        &env,
+    );
+    assert_eq!(explicit.code, 1);
+    let report: Value = serde_json::from_str(&explicit.stdout).unwrap();
+    assert_eq!(report["using_defaults"], false);
+    assert_eq!(report["diagnostics"][0]["code"], "read_error");
+}
+
+#[test]
+fn invalid_toml_reports_a_one_based_source_location() {
+    let env = TestEnv::new();
+    env.write_config("# configuration\ntheme = \"nrod\"\n");
+    let result = run_cli(&["config", "validate", "--json"], "", &env);
+    assert_eq!(result.code, 1);
+    let report: Value = serde_json::from_str(&result.stdout).unwrap();
+    let diagnostic = &report["diagnostics"][0];
+    assert_eq!(diagnostic["code"], "invalid_config");
+    assert_eq!(diagnostic["line"], 2);
+    assert_eq!(diagnostic["column"], 9);
 }
