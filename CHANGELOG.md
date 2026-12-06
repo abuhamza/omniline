@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/abuhamza/omniline/compare/v0.7.0...v0.8.0) (2026-12-06)
+
+
+### Features
+
+* **widgets:** show the context window size before the first prompt ([#57](https://github.com/abuhamza/omniline/issues/57)) ([88b2176](https://github.com/abuhamza/omniline/commit/88b21763d76d2fb9961647dac9c3a43935276128))
+
 ## [0.7.0](https://github.com/abuhamza/omniline/compare/v0.6.0...v0.7.0) (2026-12-06)
 
 
