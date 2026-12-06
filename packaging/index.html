@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>omniline: Unified Rust statusline for AI coding CLIs</title>
-  <meta name="description" content="Single-binary Rust statusline for Claude Code, Antigravity CLI, Codex CLI, Cursor Agent, and Gemini CLI. Shared config.toml, quota burn-rate pacing, live TUI editor, and zero-download installs.">
+  <meta name="description" content="Keep your model, context, and Git worktree in view across Claude Code, Codex CLI, Antigravity CLI, and legacy Cursor Agent.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121417'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3' fill='%2310B981'/%3E%3C/svg%3E">
   <style>
     @font-face {
@@ -456,6 +456,14 @@
     }
 
     .hero-lead strong { color: var(--color-ink); font-weight: 600; }
+
+    .hero-install {
+      display: inline-flex;
+      text-decoration: none;
+      margin-top: 12px;
+    }
+
+    .hero-install:hover { color: #121417; }
 
     .hero-lead code {
       font-family: var(--font-mono);
@@ -1329,7 +1337,7 @@
 
               <button type="button" class="monitor-bay" data-cli="cursor" aria-pressed="false">
                 <div class="bay-bar">
-                  <span class="bay-channel">CH 04 / CURSOR AGENT</span>
+                  <span class="bay-channel">CH 04 / LEGACY CURSOR AGENT</span>
                   <span class="tally-pill">STANDBY</span>
                 </div>
                 <div class="umd-screen">
@@ -1378,10 +1386,11 @@
 
           <div class="control-col">
             <div class="hero-copy">
-              <h1>One calibrated status strip for every AI coding CLI.</h1>
+              <h1>Switch coding agents and keep your bearings.</h1>
               <p class="hero-lead">
-                Single-binary Rust statusline for <strong>Claude Code</strong>, <strong>Antigravity</strong>, <strong>Codex CLI</strong>, <strong>Cursor Agent</strong>, and <strong>Gemini CLI</strong>. Share one <code>config.toml</code>, pace rolling quotas, and inspect widgets live.
+                Keep your model, context, and Git worktree in view across <strong>Claude Code</strong>, <strong>Codex CLI</strong>, <strong>Antigravity</strong>, and <strong>legacy Cursor Agent</strong> with one <code>config.toml</code>.
               </p>
+              <a class="btn-primary hero-install" href="#install">Install Omniline</a>
             </div>
 
             <div class="toml-panel" aria-label="Interactive config.toml traceability">
@@ -1442,6 +1451,7 @@
           <p class="install-note" id="install-note">
             Installs prebuilt <code>omniline</code> into <code>~/.local/bin</code> without <code>sudo</code>. Linux ARM64 requires glibc 2.39 or later. Update later with <code>omniline update</code>, or pin a version with <code>sh -s -- v{{VERSION}}</code>.
           </p>
+          <p class="install-note"><span id="install-next">After installing the binary, run <code>omniline install</code> and choose your CLIs.</span><span id="install-next-npm" hidden>Choose your CLIs when prompted.</span> Restart each selected CLI to see the statusline.</p>
           <span class="sr-only" id="copy-status" aria-live="polite"></span>
         </div>
       </section>
@@ -1530,20 +1540,17 @@
           </figure>
 
           <div class="setup-panel">
-            <h3>Configure and wire in four commands</h3>
-            <p><code>omniline install</code> detects installed CLIs, writes a full backup before modifying settings, and <code>omniline doctor</code> verifies config parsing and hook health.</p>
+            <h3>Customize your layout</h3>
+            <p>Press <code>p</code> to try a preset, <code>c</code> to preview another CLI, and <code>s</code> to save.</p>
             <div class="setup-cmd-wrap">
-              <pre><code id="setup-cmd">omniline init
-omniline edit
-omniline install --cli claude
-omniline doctor</code></pre>
+              <pre><code id="setup-cmd">omniline edit</code></pre>
             </div>
             <button type="button" class="btn-secondary" id="copy-setup-btn">
               <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/>
                 <path d="M3.5 11H3A1.5 1.5 0 0 1 1.5 9.5V3A1.5 1.5 0 0 1 3 1.5H9.5A1.5 1.5 0 0 1 11 3V3.5"/>
               </svg>
-              <span class="btn-label"><span class="label-idle">Copy Setup Sequence</span><span class="label-done" aria-hidden="true">Copied</span></span>
+              <span class="btn-label"><span class="label-idle">Copy Editor Command</span><span class="label-done" aria-hidden="true">Copied</span></span>
             </button>
           </div>
         </div>
@@ -1632,7 +1639,7 @@ omniline doctor</code></pre>
                 <td data-label="Telemetry Surfaced" class="proto-muted">Model and reasoning effort, workspace, run state, token usage and rate limits when available. To switch from an existing provider, select Omniline in <code>/statusline</code>.</td>
               </tr>
               <tr>
-                <td data-label="CLI"><strong>Cursor Agent (<code>cursor-agent</code>)</strong></td>
+                <td data-label="CLI"><strong>Legacy Cursor Agent (<code>cursor-agent</code>)</strong></td>
                 <td data-label="Integration">Native <code>statusLine</code> command</td>
                 <td data-label="Wiring Command"><code>omniline install --cli cursor</code></td>
                 <td data-label="Telemetry Surfaced" class="proto-muted">Model and parameters, context usage, auto-run, workspace, and local Git.</td>
@@ -1836,9 +1843,17 @@ omniline doctor</code></pre>
       }
       var demoTabs = Array.prototype.slice.call(document.querySelectorAll(".demo-tab"));
       var demoCaptions = Array.prototype.slice.call(document.querySelectorAll(".demo-caption > span"));
+      var demoSources = {
+        demo: ["images/demo.mp4", "images/demo-poster.webp"],
+        "session-claude": ["images/session-claude.mp4", "images/session-claude-poster.webp"],
+        "session-codex": ["images/session-codex.mp4", "images/session-codex-poster.webp"],
+        "session-agy": ["images/session-agy.mp4", "images/session-agy-poster.webp"],
+        "session-cursor": ["images/session-cursor.mp4", "images/session-cursor-poster.webp"]
+      };
       function selectClip(tab) {
         var clip = tab.getAttribute("data-clip");
-        if (tab.getAttribute("aria-selected") === "true") return;
+        if (!Object.hasOwn(demoSources, clip) || tab.getAttribute("aria-selected") === "true") return;
+        var source = demoSources[clip];
         demoTabs.forEach(function (t) {
           var active = t === tab;
           t.setAttribute("aria-selected", String(active));
@@ -1851,9 +1866,9 @@ omniline doctor</code></pre>
           else c.setAttribute("aria-hidden", "true");
         });
         var keepPlaying = !demoVideo.paused;
-        demoVideo.poster = "images/" + clip + "-poster.webp";
+        demoVideo.poster = source[1];
         demoVideo.setAttribute("aria-label", tab.getAttribute("data-label"));
-        demoVideo.src = "images/" + clip + ".mp4";
+        demoVideo.src = source[0];
         if (keepPlaying) {
           autoPausing = true;
           demoVideo.play().catch(function () {});
@@ -1930,6 +1945,8 @@ omniline doctor</code></pre>
       var tabs = Array.prototype.slice.call(document.querySelectorAll(".install-tab"));
       var installCmd = document.getElementById("install-cmd");
       var installNote = document.getElementById("install-note");
+      var installNext = document.getElementById("install-next");
+      var installNextNpm = document.getElementById("install-next-npm");
       var installVerification = document.getElementById("install-verification");
       var copyStatus = document.getElementById("copy-status");
 
@@ -1943,6 +1960,8 @@ omniline doctor</code></pre>
         });
         installCmd.textContent = spec.cmd;
         installNote.innerHTML = spec.note;
+        installNext.hidden = channelKey === "npm";
+        installNextNpm.hidden = channelKey !== "npm";
         installVerification.textContent = spec.verification;
       }
 

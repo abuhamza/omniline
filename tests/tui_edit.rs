@@ -86,7 +86,7 @@ fn tui_renders_3_pane_layout_and_updates_live_preview_on_cli_width_theme_style_n
         "live preview must render Claude payload:\n{frame2}"
     );
     assert!(
-        frame2.contains("Width: 90"),
+        frame2.contains("Width: 98"),
         "width must decrement by 10:\n{frame2}"
     );
     assert!(
@@ -120,6 +120,33 @@ fn tui_renders_3_pane_layout_and_updates_live_preview_on_cli_width_theme_style_n
     )
     .expect("cycle preset to powerline");
     assert_eq!(app3.config.theme, ThemeName::TokyoNight);
+}
+
+#[test]
+fn narrow_editor_keeps_actions_visible_and_can_reset_to_pane_width() {
+    let env = TestEnv::new();
+    let mut app = EditorApp::load(None, &env).expect("load editor");
+    let term = run_with_backend(&mut app, TestBackend::new(55, 20), [], &env).expect("render");
+    let frame = buffer_text(&term);
+    for label in ["Width: 53", "[s] Save", "[q] Quit", "[p] Preset"] {
+        assert!(frame.contains(label), "missing {label}:\n{frame}");
+    }
+    let term = run_with_backend(
+        &mut app,
+        TestBackend::new(55, 20),
+        [key(KeyCode::Char('+'))],
+        &env,
+    )
+    .expect("simulate a wider preview");
+    assert!(buffer_text(&term).contains("Width: 63"));
+    let term = run_with_backend(
+        &mut app,
+        TestBackend::new(57, 20),
+        [key(KeyCode::Char('0'))],
+        &env,
+    )
+    .expect("fit the preview to the resized pane");
+    assert!(buffer_text(&term).contains("Width: 55"));
 }
 
 #[test]
