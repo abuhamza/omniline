@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/abuhamza/omniline/compare/v0.6.0...v0.7.0) (2026-12-06)
+
+
+### Features
+
+* streamline Omniline setup and harden releases ([#55](https://github.com/abuhamza/omniline/issues/55)) ([07072e3](https://github.com/abuhamza/omniline/commit/07072e3f88a0d49a67daf8e536534a76321df99b))
+
 ## [0.6.0](https://github.com/abuhamza/omniline/compare/v0.5.0...v0.6.0) (2026-12-05)
 
 

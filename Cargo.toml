@@ -1,6 +1,6 @@
 [package]
 name = "omniline"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 description = "Unified Rust statusline for Claude Code, Antigravity (agy), Gemini CLI, Codex CLI, and Cursor Agent"
 license = "MIT"
