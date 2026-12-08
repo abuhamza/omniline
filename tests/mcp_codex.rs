@@ -1107,9 +1107,30 @@ lines = [
 }
 
 #[test]
-fn codex_parse_statusline_state_honors_config_window_clamp_and_custom_catalog() {
+fn mcp_codex_honors_config_window_clamp_and_custom_catalog() {
+    let make_req = |model_id: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": null,
+                            "model": { "id": model_id },
+                            "usage": null
+                        }
+                    }
+                }
+            }
+        })
+    };
+
     let env = TestEnv::new();
     env.set_now_unix(1_796_000_500);
+    env.write_config(r#"lines = [["model", "context_bar", "session_clock"]]"#);
     let codex_home = env.root.path().join("home").join(".codex");
     std::fs::create_dir_all(&codex_home).expect("create codex home");
     std::fs::write(
@@ -1140,53 +1161,40 @@ fn codex_parse_statusline_state_honors_config_window_clamp_and_custom_catalog() 
     )
     .expect("write codex config.toml");
 
-    // Listed model with max_context_window clamps model_context_window: min(500_000, 400_000) * 90% = 360_000
-    let state_clamped = json!({
-        "thread": {
-            "model": { "id": "gpt-6-sol", "display_name": "GPT-6-Sol" },
-            "usage": null
-        }
-    });
-    let snap_clamped = omniline::adapters::codex::parse_statusline_state(
-        state_clamped.as_object().expect("object"),
-        &env,
-    );
-    assert_eq!(snap_clamped.context.as_ref().map(|c| c.size), Some(360_000));
-    assert_eq!(snap_clamped.session_start_unix, Some(1_796_000_500));
+    with_in_process_mcp(&env, |request, wait_for_footer| {
+        // Listed model with max_context_window clamps model_context_window: min(500_000, 400_000) * 90% = 360_000
+        let clamped = wait_for_footer(&make_req("gpt-6-sol"), "–/360.0k");
+        assert_eq!(
+            clamped,
+            "gpt-6-sol | Context: [░░░░░░░░░░░░░░░░] –/360.0k | ⏱ 0s"
+        );
 
-    // Listed model without max_context_window allows config.toml to raise context_window: 500_000 * 100% = 500_000
-    let state_raised = json!({
-        "thread": {
-            "model": { "id": "gpt-6-open" },
-            "usage": null
-        }
+        // Listed model without max_context_window allows config.toml to raise context_window: 500_000 * 100% = 500_000
+        let raised = footer_plain_text(&request(&make_req("gpt-6-open")));
+        assert_eq!(
+            raised,
+            "gpt-6-open | Context: [░░░░░░░░░░░░░░░░] –/500.0k | ⏱ 0s"
+        );
     });
-    let snap_raised = omniline::adapters::codex::parse_statusline_state(
-        state_raised.as_object().expect("object"),
-        &env,
-    );
-    assert_eq!(snap_raised.context.as_ref().map(|c| c.size), Some(500_000));
 
     // Unlisted model falls back to model_context_window * default 95%: 200_000 * 95% = 190_000
+    let fallback_env = TestEnv::new();
+    fallback_env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    let fallback_codex_home = fallback_env.root.path().join("home").join(".codex");
+    std::fs::create_dir_all(&fallback_codex_home).expect("create codex home");
     std::fs::write(
-        codex_home.join("config.toml"),
+        fallback_codex_home.join("config.toml"),
         "model_context_window = 200000\n",
     )
-    .expect("update codex config.toml");
-    let state_unlisted = json!({
-        "thread": {
-            "model": { "id": "other-model" },
-            "usage": null
-        }
+    .expect("write codex config.toml");
+
+    with_in_process_mcp(&fallback_env, |_, wait_for_footer| {
+        let unlisted = wait_for_footer(&make_req("other-model"), "–/190.0k");
+        assert_eq!(
+            unlisted,
+            "other-model | Context: [░░░░░░░░░░░░░░░░] –/190.0k"
+        );
     });
-    let snap_unlisted = omniline::adapters::codex::parse_statusline_state(
-        state_unlisted.as_object().expect("object"),
-        &env,
-    );
-    assert_eq!(
-        snap_unlisted.context.as_ref().map(|c| c.size),
-        Some(190_000)
-    );
 }
 
 #[test]

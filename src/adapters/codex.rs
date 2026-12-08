@@ -13,7 +13,6 @@ use crate::env::RuntimeEnv;
 use crate::model::{
     CliKind, ContextWindow, ModelInfo, QuotaBucket, QuotaWindow, SessionSnapshot, WorkspacePaths,
 };
-use crate::time_util::system_time_to_unix;
 
 pub(crate) use catalog::{CodexCatalogCache, CodexModelCatalog};
 
@@ -35,25 +34,6 @@ pub(crate) struct LocalCodexSession {
     session_start_unix: Option<i64>,
     context: Option<ContextWindow>,
     quotas: Vec<QuotaBucket>,
-}
-
-/// One-shot parser for Codex's `com.openai/codex-statusline-state` metadata.
-///
-/// Reads the local session rollout and `$CODEX_HOME/models_cache.json` (bounded to 16 MiB)
-/// without caching; live per-render MCP refreshes go through `mcp::Background`, which caches
-/// the parsed model catalog by file metadata stamp.
-pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) -> SessionSnapshot {
-    let local = load_statusline_session(
-        state.get("thread").and_then(|thread| thread["id"].as_str()),
-        env,
-    );
-    let catalog = CodexModelCatalog::load(env);
-    parse_statusline_snapshot(
-        state,
-        &local,
-        &catalog,
-        Some(system_time_to_unix(env.now())),
-    )
 }
 
 pub(crate) fn load_statusline_session(

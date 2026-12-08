@@ -54,28 +54,6 @@ impl CodexModelCatalog {
         }
     }
 
-    pub(crate) fn load(env: &dyn RuntimeEnv) -> Self {
-        let Some(codex_home) = codex_home_dir(env) else {
-            return Self::default();
-        };
-
-        let config_path = codex_home.join("config.toml");
-        let (configured_window, custom_catalog_path) =
-            if FileStamp::probe(&config_path, MAX_CODEX_CONFIG_BYTES).is_some() {
-                read_codex_config_hints(&config_path, &codex_home, env)
-            } else {
-                (None, None)
-            };
-
-        let catalog_path =
-            custom_catalog_path.unwrap_or_else(|| codex_home.join("models_cache.json"));
-        if FileStamp::probe(&catalog_path, MAX_MODELS_CACHE_BYTES).is_some() {
-            load_catalog_file(&catalog_path, configured_window)
-        } else {
-            Self::with_configured_window(configured_window)
-        }
-    }
-
     pub(crate) fn context_window_for(&self, model: Option<&ModelInfo>) -> Option<u64> {
         if let Some(info) = model {
             if let Some(id) = info.id.as_deref().map(str::trim).filter(|s| !s.is_empty())
@@ -148,6 +126,10 @@ impl CodexCatalogCache {
     }
 }
 
+/// Mirrors `codex-rs/protocol/src/openai_models.rs::ModelInfo::usable_context_window`:
+/// `config.model_context_window` overrides `model.context_window` (clamped only against
+/// `model.max_context_window` in `codex-rs/models-manager`), and the resolved window is
+/// then scaled by `effective_context_window_percent / 100` (default 95).
 fn usable_window(resolved: u64, effective_pct: u64) -> u64 {
     resolved.saturating_mul(effective_pct.clamp(1, 100)) / 100
 }
