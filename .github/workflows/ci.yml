@@ -87,7 +87,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dpkg-dev apt-utils createrepo-c rpm gnupg shellcheck
       - name: Lint packaging scripts
-        run: shellcheck packaging/install.sh packaging/build-pages.sh
+        run: shellcheck packaging/install.sh packaging/build-pages.sh packaging/verify-npm.sh tests/packaging/verify-npm.sh
+      - name: Test npm registry visibility checks
+        run: bash tests/packaging/verify-npm.sh
       - name: Rehearse Pages APT/RPM/Scoop repository build
         run: |
           set -euo pipefail

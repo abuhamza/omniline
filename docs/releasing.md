@@ -23,10 +23,12 @@ GitHub Releases provides the binary packages. Pages, Homebrew, and crates.io run
 
 - `HOMEBREW_TAP_DEPLOY_KEY` (write-enabled SSH deploy key on `abuhamza/homebrew-tap`, with `HOMEBREW_TAP_TOKEN` supported as a fallback) pushes the rendered `Formula/omniline.rb` to `abuhamza/homebrew-tap`.
 - The `Pages` workflow (`.github/workflows/pages.yml`) also runs on pushes to `main` touching the site’s inputs. It uses `PACKAGE_SIGNING_KEY` (matching `packaging/gpg.pub.asc`) to build, verify, and deploy the signed APT and RPM repositories, Scoop manifest (`omniline.json`), one-line installers (`install.sh` and `install.ps1`), and install page to `https://abuhamza.github.io/omniline/`.
-- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io.
+- The optional `CARGO_REGISTRY_TOKEN` publishes to crates.io. Without it, the job reports a warning and a skipped-publication summary; a green Release run does not mean the crate was published. To enable the first publication, verify the publishing account's email on crates.io, create an API token scoped to publishing `omniline`, and save it as this repository's `CARGO_REGISTRY_TOKEN` Actions secret. Never commit the token. Then re-run the `crates-io` job on the original release run.
 - The `npm` job publishes the [`omniline` npm wrapper](../packaging/npm) with provenance through npm trusted publishing (OIDC, no token). It runs only when the repository variable `NPM_TRUSTED_PUBLISHING` is `true`. To enable it, add a trusted publisher on npmjs.com under the package's **Settings** (GitHub Actions, repository `abuhamza/omniline`, workflow `release.yml`), then set the variable. The wrapper downloads its binary from the GitHub release whose tag matches its version, so a published npm version can never be repointed: fix the wrapper in a new release.
 
 If distribution fails after publication, select **Re-run failed jobs** on the original Release run. To rebuild Pages from the latest public release at any time, dispatch **Pages** from `main`.
+
+npm can accept a publish before registry reads show the version. The npm job polls for the exact published version and checks that `latest` is at least that version. It fails if either remains stale after polling (up to about fifteen minutes, including request timeouts). It also checks visibility when a retry finds the version already published. A newer stable `latest` is accepted so retrying an older release never moves `latest` backwards. Check manually with `npm view omniline version dist-tags --registry=https://registry.npmjs.org`.
 
 The Linux ARM64 build targets glibc 2.39 or later. New Debian and RPM packages declare that dependency. The existing `v0.1.0` ARM64 packages have the same runtime requirement.
 
