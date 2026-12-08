@@ -1,6 +1,9 @@
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use serde_json::{Map, Value, json};
 
@@ -11,10 +14,223 @@ use crate::env::RuntimeEnv;
 use crate::model::{
     CliKind, ContextWindow, ModelInfo, QuotaBucket, QuotaWindow, SessionSnapshot, WorkspacePaths,
 };
+use crate::time_util::system_time_to_unix;
 
 const MAX_FIRST_RECORD_BYTES: usize = 256 * 1024;
 const MAX_SESSION_TAIL_BYTES: u64 = 512 * 1024;
 const MAX_SESSION_SCAN_ENTRIES: usize = 10_000;
+const MAX_CODEX_CONFIG_BYTES: u64 = 256 * 1024;
+const MAX_MODELS_CACHE_BYTES: u64 = 16 * 1024 * 1024;
+
+type FileStamp = Option<(PathBuf, Option<SystemTime>, u64)>;
+
+#[derive(Default, Clone)]
+pub(crate) struct CodexModelCatalog {
+    windows: HashMap<String, u64>,
+    configured_window: Option<u64>,
+}
+
+impl CodexModelCatalog {
+    pub(crate) fn load(env: &dyn RuntimeEnv) -> Self {
+        let mut cache = CodexCatalogCache::default();
+        (*cache.get_or_reload(env)).clone()
+    }
+
+    pub(crate) fn context_window_for(&self, model: Option<&ModelInfo>) -> Option<u64> {
+        if let Some(info) = model {
+            if let Some(id) = info.id.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                && let Some(&size) = self.windows.get(&id.to_ascii_lowercase())
+            {
+                return Some(size);
+            }
+            if let Some(name) = info
+                .display_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                && let Some(&size) = self.windows.get(&name.to_ascii_lowercase())
+            {
+                return Some(size);
+            }
+        }
+        self.configured_window
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct CodexCatalogCache {
+    config_stamp: FileStamp,
+    configured_window: Option<u64>,
+    custom_catalog_path: Option<PathBuf>,
+    catalog_stamp: FileStamp,
+    catalog: Arc<CodexModelCatalog>,
+}
+
+impl CodexCatalogCache {
+    pub(crate) fn get_or_reload(&mut self, env: &dyn RuntimeEnv) -> Arc<CodexModelCatalog> {
+        let Some(codex_home) = codex_home_dir(env) else {
+            return Arc::default();
+        };
+
+        let config_path = codex_home.join("config.toml");
+        let new_config_stamp = file_stamp(&config_path, MAX_CODEX_CONFIG_BYTES);
+        let config_changed = new_config_stamp != self.config_stamp;
+        if config_changed {
+            self.config_stamp = new_config_stamp;
+            if self.config_stamp.is_some() {
+                let (configured_window, custom_catalog_path) =
+                    read_codex_config_hints(&config_path, &codex_home, env);
+                self.configured_window = configured_window;
+                self.custom_catalog_path = custom_catalog_path;
+            } else {
+                self.configured_window = None;
+                self.custom_catalog_path = None;
+            }
+        }
+
+        let catalog_path = self
+            .custom_catalog_path
+            .clone()
+            .unwrap_or_else(|| codex_home.join("models_cache.json"));
+        let new_catalog_stamp = file_stamp(&catalog_path, MAX_MODELS_CACHE_BYTES);
+        if !config_changed && new_catalog_stamp == self.catalog_stamp {
+            return Arc::clone(&self.catalog);
+        }
+
+        self.catalog_stamp = new_catalog_stamp;
+        let parsed = if self.catalog_stamp.is_some() {
+            load_catalog_file(&catalog_path, self.configured_window)
+        } else {
+            CodexModelCatalog {
+                windows: HashMap::new(),
+                configured_window: self.configured_window,
+            }
+        };
+        self.catalog = Arc::new(parsed);
+        Arc::clone(&self.catalog)
+    }
+}
+
+pub(crate) fn codex_home_dir(env: &dyn RuntimeEnv) -> Option<PathBuf> {
+    env.env_var("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env.home_dir().map(|h| h.join(".codex")))
+}
+
+fn file_stamp(path: &Path, max_bytes: u64) -> FileStamp {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max_bytes {
+        return None;
+    }
+    Some((path.to_path_buf(), meta.modified().ok(), meta.len()))
+}
+
+fn read_codex_config_hints(
+    path: &Path,
+    codex_home: &Path,
+    env: &dyn RuntimeEnv,
+) -> (Option<u64>, Option<PathBuf>) {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return (None, None);
+    };
+    let Ok(table) = toml::from_str::<toml::Table>(&raw) else {
+        return (None, None);
+    };
+    let configured_window = table
+        .get("model_context_window")
+        .and_then(toml::Value::as_integer)
+        .and_then(|n| u64::try_from(n).ok())
+        .filter(|&n| n > 0);
+    let custom_catalog_path = table
+        .get("model_catalog_json")
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|raw_path| resolve_catalog_path(raw_path, codex_home, env));
+    (configured_window, custom_catalog_path)
+}
+
+fn resolve_catalog_path(raw: &str, codex_home: &Path, env: &dyn RuntimeEnv) -> PathBuf {
+    if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\"))
+        && let Some(home) = env.home_dir()
+    {
+        return home.join(rest);
+    }
+    let path = PathBuf::from(raw);
+    if path.is_relative() {
+        codex_home.join(path)
+    } else {
+        path
+    }
+}
+
+fn load_catalog_file(path: &Path, configured_window: Option<u64>) -> CodexModelCatalog {
+    let mut catalog = CodexModelCatalog {
+        windows: HashMap::new(),
+        configured_window,
+    };
+    let Ok(bytes) = std::fs::read(path) else {
+        return catalog;
+    };
+    let Ok(val) = serde_json::from_slice::<Value>(&bytes) else {
+        return catalog;
+    };
+    let Some(models) = val
+        .get("models")
+        .and_then(Value::as_array)
+        .or_else(|| val.as_array())
+    else {
+        return catalog;
+    };
+
+    for entry in models {
+        let Some(m) = entry.as_object() else {
+            continue;
+        };
+        let raw_window = get_u64_any(
+            m,
+            &["context_window", "max_context_window", "contextWindow"],
+        )
+        .filter(|&w| w > 0);
+        let effective_pct = get_u64_any(
+            m,
+            &[
+                "effective_context_window_percent",
+                "effectiveContextWindowPercent",
+            ],
+        )
+        .map(|p| p.clamp(1, 100))
+        .unwrap_or(100);
+        let Some(base) = (match (configured_window, raw_window) {
+            (Some(cfg), Some(supported)) => Some(cfg.min(supported)),
+            (Some(cfg), None) => Some(cfg),
+            (None, Some(supported)) => Some(supported),
+            (None, None) => None,
+        }) else {
+            continue;
+        };
+        let effective = base.saturating_mul(effective_pct) / 100;
+        if effective == 0 {
+            continue;
+        }
+        for key in ["slug", "id", "name"] {
+            if let Some(id) = get_str_any(m, &[key]) {
+                catalog.windows.insert(id.to_ascii_lowercase(), effective);
+            }
+        }
+        for key in ["display_name", "displayName"] {
+            if let Some(dn) = get_str_any(m, &[key]) {
+                catalog
+                    .windows
+                    .entry(dn.to_ascii_lowercase())
+                    .or_insert(effective);
+            }
+        }
+    }
+
+    catalog
+}
 
 #[derive(Default)]
 pub(crate) struct LocalCodexSession {
@@ -30,7 +246,13 @@ pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) 
         state.get("thread").and_then(|thread| thread["id"].as_str()),
         env,
     );
-    parse_statusline_snapshot(state, &local)
+    let catalog = CodexModelCatalog::load(env);
+    parse_statusline_snapshot(
+        state,
+        &local,
+        &catalog,
+        Some(system_time_to_unix(env.now())),
+    )
 }
 
 pub(crate) fn load_statusline_session(
@@ -47,6 +269,8 @@ pub(crate) fn load_statusline_session(
 pub(crate) fn parse_statusline_snapshot(
     state: &Map<String, Value>,
     local: &LocalCodexSession,
+    catalog: &CodexModelCatalog,
+    fallback_start_unix: Option<i64>,
 ) -> SessionSnapshot {
     let thread = state.get("thread").unwrap_or(&Value::Null);
     let model = &thread["model"];
@@ -75,12 +299,36 @@ pub(crate) fn parse_statusline_snapshot(
         "sandbox_enabled": thread["permissions"]["type"].as_str().map(|kind| kind != "disabled"),
         "cost_usd": usage["cost"]["total_cost_usd"],
         "version": state.get("app").and_then(|app| app.get("cli_version")),
+        "session_start": thread
+            .get("created_at")
+            .or_else(|| thread.get("createdAt"))
+            .or_else(|| thread.get("started_at"))
+            .or_else(|| thread.get("startedAt"))
+            .or_else(|| thread.get("start_time"))
+            .or_else(|| thread.get("startTime")),
         "rate_limits": rate_limit.map(|limit| json!({
             "primary": limit["primary_limit"],
             "secondary": limit["secondary_limit"]
         }))
     });
     let mut snapshot = parse_with_local(args.as_object().expect("object literal"), local, None);
+    if snapshot.session_duration_ms.is_none() && snapshot.session_start_unix.is_none() {
+        snapshot.session_start_unix = fallback_start_unix;
+    }
+    let model_window_hint = model
+        .as_object()
+        .and_then(|m| {
+            get_u64_any(
+                m,
+                &[
+                    "context_window_size",
+                    "context_window",
+                    "max_context_window",
+                ],
+            )
+        })
+        .filter(|&s| s > 0)
+        .or_else(|| catalog.context_window_for(snapshot.model.as_ref()));
     if context["context_window_size"].is_number()
         || context["used_percentage"].is_number()
         || context["used_tokens"].is_number()
@@ -90,6 +338,8 @@ pub(crate) fn parse_statusline_snapshot(
         let size = context["context_window_size"]
             .as_u64()
             .or_else(|| previous.as_ref().map(|ctx| ctx.size))
+            .filter(|&s| s > 0)
+            .or(model_window_hint)
             .unwrap_or_default();
         let active = context["used_tokens"]
             .as_u64()
@@ -118,6 +368,18 @@ pub(crate) fn parse_statusline_snapshot(
             active_tokens_override: Some(active.unwrap_or_default()),
             exceeds_200k_tokens: false,
         });
+    }
+    match &mut snapshot.context {
+        Some(ctx) if ctx.size == 0 => {
+            ctx.size = model_window_hint.unwrap_or(0);
+        }
+        None => {
+            snapshot.context = Some(ContextWindow {
+                size: model_window_hint.unwrap_or(0),
+                ..ContextWindow::default()
+            });
+        }
+        Some(_) => {}
     }
     snapshot
 }
@@ -371,11 +633,7 @@ fn load_local_session(
 }
 
 fn find_codex_session_file(session_id: &str, env: &dyn RuntimeEnv) -> Option<PathBuf> {
-    let codex_home = env
-        .env_var("CODEX_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env.home_dir().map(|h| h.join(".codex")))?;
+    let codex_home = codex_home_dir(env)?;
     let sessions_root = codex_home.join("sessions");
     if !sessions_root.is_dir() {
         return None;

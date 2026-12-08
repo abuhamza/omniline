@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::Scope;
 use std::time::{Duration, Instant};
@@ -9,7 +10,8 @@ use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
 use crate::adapters::codex::{
-    LocalCodexSession, load_statusline_session, parse_statusline_snapshot,
+    CodexCatalogCache, CodexModelCatalog, LocalCodexSession, load_statusline_session,
+    parse_statusline_snapshot,
 };
 use crate::adapters::get_str;
 use crate::config::Config;
@@ -58,7 +60,11 @@ struct CachedView {
 
 enum Update {
     Config(Box<Config>, Vec<u8>),
-    Session(ViewKey, Box<Cached<LocalCodexSession>>),
+    Session(
+        ViewKey,
+        Box<Cached<LocalCodexSession>>,
+        Arc<CodexModelCatalog>,
+    ),
     Workspace(ViewKey, Box<Cached<WorkspaceInfo>>),
 }
 
@@ -66,8 +72,10 @@ pub(super) struct Background {
     jobs: SyncSender<ViewKey>,
     updates: Receiver<Update>,
     config: Option<Config>,
+    catalog: Arc<CodexModelCatalog>,
     pending: HashSet<ViewKey>,
     cache: HashMap<ViewKey, Box<CachedView>>,
+    first_seen: HashMap<ViewKey, i64>,
     base_dir: Option<PathBuf>,
     home_dir: Option<PathBuf>,
 }
@@ -90,8 +98,10 @@ impl Background {
             jobs,
             updates,
             config: None,
+            catalog: Arc::default(),
             pending: HashSet::new(),
             cache: HashMap::new(),
+            first_seen: HashMap::new(),
             base_dir: env.current_dir(),
             home_dir: env.home_dir(),
         }
@@ -112,6 +122,8 @@ impl Background {
                 .and_then(Value::as_object)
                 .and_then(|workspace| get_str(workspace, "cwd")),
         };
+        let now_unix = system_time_to_unix(env.now());
+        let view_start_unix = self.resolve_view_start_unix(&key, now_unix);
         let cached = self.cache.get(&key);
         if cached
             .and_then(|entry| entry.workspace.as_ref())
@@ -131,8 +143,12 @@ impl Background {
             .map(|entry| &entry.local)
             .filter(|local| local.available());
         let empty_session = LocalCodexSession::default();
-        let snapshot =
-            parse_statusline_snapshot(state, local.map_or(&empty_session, |local| &local.value));
+        let snapshot = parse_statusline_snapshot(
+            state,
+            local.map_or(&empty_session, |local| &local.value),
+            &self.catalog,
+            Some(view_start_unix),
+        );
         let fallback = WorkspaceInfo {
             cwd: snapshot.workspace.cwd.as_deref().map_or_else(
                 || self.base_dir.clone(),
@@ -152,7 +168,6 @@ impl Background {
             .and_then(|entry| entry.workspace.as_ref())
             .filter(|workspace| workspace.available() && workspace.value.cwd == fallback.cwd);
         let workspace = cached_workspace.map_or(&fallback, |workspace| &workspace.value);
-        let now_unix = system_time_to_unix(env.now());
         let mut spans = footer::render(&snapshot, workspace, config, env, now_unix);
         if cached_workspace.is_some_and(|entry| entry.updated.elapsed() >= STALE_AFTER)
             && (workspace.git.is_some() || !workspace.custom_outputs.is_empty())
@@ -177,6 +192,33 @@ impl Background {
         spans
     }
 
+    fn resolve_view_start_unix(&mut self, key: &ViewKey, now_unix: i64) -> i64 {
+        if let Some(&started) = self.first_seen.get(key) {
+            return started;
+        }
+        if key.thread_id.is_some() {
+            let anon = ViewKey {
+                thread_id: None,
+                cwd: key.cwd.clone(),
+            };
+            if let Some(started) = self.first_seen.remove(&anon) {
+                self.first_seen.insert(key.clone(), started);
+                return started;
+            }
+        }
+        if self.first_seen.len() >= MAX_CACHED_VIEWS
+            && let Some(oldest) = self
+                .first_seen
+                .iter()
+                .min_by_key(|(_, ts)| **ts)
+                .map(|(k, _)| k.clone())
+        {
+            self.first_seen.remove(&oldest);
+        }
+        self.first_seen.insert(key.clone(), now_unix);
+        now_unix
+    }
+
     fn collect_updates(&mut self, stderr: &mut impl Write) {
         for update in self.updates.try_iter() {
             match update {
@@ -186,7 +228,8 @@ impl Background {
                     self.cache.clear();
                     let _ = stderr.write_all(&diagnostics);
                 }
-                Update::Session(key, local) => {
+                Update::Session(key, local, catalog) => {
+                    self.catalog = catalog;
                     if self.cache.len() == MAX_CACHED_VIEWS
                         && !self.cache.contains_key(&key)
                         && let Some(oldest) =
@@ -226,6 +269,7 @@ fn refresh(
     cancellation: &Cancellation,
 ) {
     let mut previous_config = None;
+    let mut catalog_cache = CodexCatalogCache::default();
     for key in requests {
         if cancellation.is_cancelled() {
             break;
@@ -234,6 +278,7 @@ fn refresh(
             break;
         };
         let local = load_statusline_session(key.thread_id.as_deref(), env);
+        let catalog = catalog_cache.get_or_reload(env);
         let snapshot = SessionSnapshot {
             workspace: WorkspacePaths {
                 cwd: key.cwd.clone().or_else(|| local.cwd.clone()),
@@ -243,7 +288,11 @@ fn refresh(
         };
         // A slow workspace probe should not delay telemetry already available from the rollout.
         if updates
-            .send(Update::Session(key.clone(), Box::new(Cached::new(local))))
+            .send(Update::Session(
+                key.clone(),
+                Box::new(Cached::new(local)),
+                catalog,
+            ))
             .is_err()
         {
             break;

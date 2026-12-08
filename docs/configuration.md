@@ -128,7 +128,7 @@ Active model, with the reasoning effort in parentheses when the CLI reports one.
 
 ### `context_bar`
 
-Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when the CLI flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Before the first request, when the CLI reports the window size but no usage yet (Claude Code does this), it shows `Context: [░░░░░░░░░░░░░░░░] –/1.0M` (compact: `Ctx –`) rather than a misleading 0%. Priority 95. Default color blue. Cursor supplies an estimate.
+Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when the CLI flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Before the first request, when usage is not yet reported (Claude Code and Codex CLI), it shows `Context: [░░░░░░░░░░░░░░░░] –/1.0M` (or `–/–` in Codex when the model window size is unknown; compact: `Ctx –`) rather than hiding or showing a misleading 0%. Priority 95. Default color blue. Cursor supplies an estimate.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
