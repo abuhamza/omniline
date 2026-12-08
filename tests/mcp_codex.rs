@@ -808,13 +808,13 @@ lines = [
                 {
                     "slug": "gpt-6.2-sol",
                     "display_name": "GPT-6.2-Sol",
-                    "context_window": 272000,
-                    "effective_context_window_percent": 95
+                    "context_window": 272000
                 },
                 {
                     "slug": "gpt-6-max",
                     "display_name": "GPT-6-Max",
-                    "context_window": 1000000
+                    "context_window": 1000000,
+                    "effective_context_window_percent": 100
                 }
             ]
         })
@@ -871,8 +871,25 @@ lines = [
     };
 
     let mut mcp = LiveMcp::start(&env);
-    let reply = mcp.wait_for_footer(&make_request("gpt-6.2-sol", "GPT-6.2-Sol"), "–/258.4k");
-    let plain = footer_plain_text(&reply);
+    let initial_request = make_request("gpt-6.2-sol", "GPT-6.2-Sol");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let plain = loop {
+        let reply = mcp.request(&initial_request);
+        let text = footer_plain_text(&reply);
+        if text == "loading status line" {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for statusline"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        assert!(
+            !text.contains("–/–"),
+            "first rendered frame must not flicker through –/– when models_cache.json defines the model: {text}"
+        );
+        break text;
+    };
     let rows: Vec<&str> = plain.lines().collect();
     assert_eq!(rows.len(), 3, "expected 3 rows, got: {rows:?}");
     assert_eq!(
@@ -1098,37 +1115,64 @@ fn codex_parse_statusline_state_honors_config_window_clamp_and_custom_catalog() 
     std::fs::write(
         codex_home.join("custom-models.json"),
         json!({
-            "models": [{
-                "slug": "gpt-6-sol",
-                "display_name": "GPT-6-Sol",
-                "context_window": 400000,
-                "effective_context_window_percent": 90
-            }]
+            "models": [
+                {
+                    "slug": "gpt-6-sol",
+                    "display_name": "GPT-6-Sol",
+                    "context_window": 272000,
+                    "max_context_window": 400000,
+                    "effective_context_window_percent": 90
+                },
+                {
+                    "slug": "gpt-6-open",
+                    "display_name": "GPT-6-Open",
+                    "context_window": 272000,
+                    "effective_context_window_percent": 100
+                }
+            ]
         })
         .to_string(),
     )
     .expect("write custom catalog");
     std::fs::write(
         codex_home.join("config.toml"),
-        "model_context_window = 200000\nmodel_catalog_json = \"custom-models.json\"\n",
+        "model_context_window = 500000\nmodel_catalog_json = \"custom-models.json\"\n",
     )
     .expect("write codex config.toml");
 
-    // Listed model is clamped to min(200_000, 400_000) * 90% = 180_000
-    let state_listed = json!({
+    // Listed model with max_context_window clamps model_context_window: min(500_000, 400_000) * 90% = 360_000
+    let state_clamped = json!({
         "thread": {
             "model": { "id": "gpt-6-sol", "display_name": "GPT-6-Sol" },
             "usage": null
         }
     });
-    let snap_listed = omniline::adapters::codex::parse_statusline_state(
-        state_listed.as_object().expect("object"),
+    let snap_clamped = omniline::adapters::codex::parse_statusline_state(
+        state_clamped.as_object().expect("object"),
         &env,
     );
-    assert_eq!(snap_listed.context.as_ref().map(|c| c.size), Some(180_000));
-    assert_eq!(snap_listed.session_start_unix, Some(1_796_000_500));
+    assert_eq!(snap_clamped.context.as_ref().map(|c| c.size), Some(360_000));
+    assert_eq!(snap_clamped.session_start_unix, Some(1_796_000_500));
 
-    // Unlisted model falls back to configured model_context_window (200_000)
+    // Listed model without max_context_window allows config.toml to raise context_window: 500_000 * 100% = 500_000
+    let state_raised = json!({
+        "thread": {
+            "model": { "id": "gpt-6-open" },
+            "usage": null
+        }
+    });
+    let snap_raised = omniline::adapters::codex::parse_statusline_state(
+        state_raised.as_object().expect("object"),
+        &env,
+    );
+    assert_eq!(snap_raised.context.as_ref().map(|c| c.size), Some(500_000));
+
+    // Unlisted model falls back to model_context_window * default 95%: 200_000 * 95% = 190_000
+    std::fs::write(
+        codex_home.join("config.toml"),
+        "model_context_window = 200000\n",
+    )
+    .expect("update codex config.toml");
     let state_unlisted = json!({
         "thread": {
             "model": { "id": "other-model" },
@@ -1141,6 +1185,56 @@ fn codex_parse_statusline_state_honors_config_window_clamp_and_custom_catalog() 
     );
     assert_eq!(
         snap_unlisted.context.as_ref().map(|c| c.size),
-        Some(200_000)
+        Some(190_000)
     );
+}
+
+#[test]
+fn mcp_codex_lru_eviction_preserves_active_long_running_session_clock() {
+    let env = TestEnv::new();
+    env.set_now_unix(1_796_000_000);
+    env.write_config(r#"lines = [["model", "session_clock"]]"#);
+
+    let req_for = |thread_id: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": thread_id,
+                            "model": { "id": "gpt-6-luna", "display_name": "GPT-6-Luna" },
+                            "usage": null
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    with_in_process_mcp(&env, |request, wait_for_footer| {
+        let initial = wait_for_footer(&req_for("long-lived"), "⏱ 0s");
+        assert_eq!(initial, "GPT-6-Luna | ⏱ 0s");
+
+        // Advance time and touch `long-lived` while cycling through > MAX_CACHED_VIEWS (32) transient threads.
+        for i in 0..35 {
+            env.advance(Duration::from_secs(1));
+            let _ = request(&req_for(&format!("transient-{i}")));
+            if i % 10 == 0 {
+                let _ = request(&req_for("long-lived"));
+            }
+        }
+        env.advance(Duration::from_secs(5));
+
+        // Active long-lived session was kept recent and retains its full 40s clock.
+        let active = footer_plain_text(&request(&req_for("long-lived")));
+        assert_eq!(active, "GPT-6-Luna | ⏱ 40s");
+
+        // Earliest untouched transient thread was LRU-evicted and restarts at 0s.
+        let evicted = footer_plain_text(&request(&req_for("transient-0")));
+        assert_eq!(evicted, "GPT-6-Luna | ⏱ 0s");
+    });
 }

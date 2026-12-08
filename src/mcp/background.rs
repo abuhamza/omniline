@@ -58,8 +58,13 @@ struct CachedView {
     workspace: Option<Cached<WorkspaceInfo>>,
 }
 
+struct SeenView {
+    started_unix: i64,
+    last_seen_seq: u64,
+}
+
 enum Update {
-    Config(Box<Config>, Vec<u8>),
+    Config(Box<Config>, Arc<CodexModelCatalog>, Vec<u8>),
     Session(
         ViewKey,
         Box<Cached<LocalCodexSession>>,
@@ -75,7 +80,8 @@ pub(super) struct Background {
     catalog: Arc<CodexModelCatalog>,
     pending: HashSet<ViewKey>,
     cache: HashMap<ViewKey, Box<CachedView>>,
-    first_seen: HashMap<ViewKey, i64>,
+    first_seen: HashMap<ViewKey, SeenView>,
+    seen_seq: u64,
     base_dir: Option<PathBuf>,
     home_dir: Option<PathBuf>,
 }
@@ -102,6 +108,7 @@ impl Background {
             pending: HashSet::new(),
             cache: HashMap::new(),
             first_seen: HashMap::new(),
+            seen_seq: 0,
             base_dir: env.current_dir(),
             home_dir: env.home_dir(),
         }
@@ -193,37 +200,53 @@ impl Background {
     }
 
     fn resolve_view_start_unix(&mut self, key: &ViewKey, now_unix: i64) -> i64 {
-        if let Some(&started) = self.first_seen.get(key) {
-            return started;
+        self.seen_seq = self.seen_seq.saturating_add(1);
+        let seq = self.seen_seq;
+        if let Some(seen) = self.first_seen.get_mut(key) {
+            seen.last_seen_seq = seq;
+            return seen.started_unix;
         }
         if key.thread_id.is_some() {
             let anon = ViewKey {
                 thread_id: None,
                 cwd: key.cwd.clone(),
             };
-            if let Some(started) = self.first_seen.remove(&anon) {
-                self.first_seen.insert(key.clone(), started);
-                return started;
+            if let Some(seen) = self.first_seen.remove(&anon) {
+                self.first_seen.insert(
+                    key.clone(),
+                    SeenView {
+                        started_unix: seen.started_unix,
+                        last_seen_seq: seq,
+                    },
+                );
+                return seen.started_unix;
             }
         }
         if self.first_seen.len() >= MAX_CACHED_VIEWS
-            && let Some(oldest) = self
+            && let Some(lru_key) = self
                 .first_seen
                 .iter()
-                .min_by_key(|(_, ts)| **ts)
+                .min_by_key(|(_, seen)| seen.last_seen_seq)
                 .map(|(k, _)| k.clone())
         {
-            self.first_seen.remove(&oldest);
+            self.first_seen.remove(&lru_key);
         }
-        self.first_seen.insert(key.clone(), now_unix);
+        self.first_seen.insert(
+            key.clone(),
+            SeenView {
+                started_unix: now_unix,
+                last_seen_seq: seq,
+            },
+        );
         now_unix
     }
 
     fn collect_updates(&mut self, stderr: &mut impl Write) {
         for update in self.updates.try_iter() {
             match update {
-                Update::Config(config, diagnostics) => {
+                Update::Config(config, catalog, diagnostics) => {
                     self.config = Some(*config);
+                    self.catalog = catalog;
                     // The single worker publishes config changes before results from that config.
                     self.cache.clear();
                     let _ = stderr.write_all(&diagnostics);
@@ -274,11 +297,13 @@ fn refresh(
         if cancellation.is_cancelled() {
             break;
         }
-        let Some(config) = refresh_config(config_path, env, &updates, &mut previous_config) else {
+        let catalog = catalog_cache.get_or_reload(env);
+        let Some(config) =
+            refresh_config(config_path, env, &catalog, &updates, &mut previous_config)
+        else {
             break;
         };
         let local = load_statusline_session(key.thread_id.as_deref(), env);
-        let catalog = catalog_cache.get_or_reload(env);
         let snapshot = SessionSnapshot {
             workspace: WorkspacePaths {
                 cwd: key.cwd.clone().or_else(|| local.cwd.clone()),
@@ -318,6 +343,7 @@ type ConfigFingerprint = (Option<Value>, Vec<u8>);
 fn refresh_config(
     config_path: Option<&Path>,
     env: &dyn RuntimeEnv,
+    catalog: &Arc<CodexModelCatalog>,
     updates: &mpsc::Sender<Update>,
     previous_config: &mut Option<ConfigFingerprint>,
 ) -> Option<Config> {
@@ -327,7 +353,11 @@ fn refresh_config(
     if previous_config.as_ref() != Some(&fingerprint) {
         *previous_config = Some(fingerprint);
         updates
-            .send(Update::Config(Box::new(config.clone()), diagnostics))
+            .send(Update::Config(
+                Box::new(config.clone()),
+                Arc::clone(catalog),
+                diagnostics,
+            ))
             .ok()?;
     }
     Some(config)
