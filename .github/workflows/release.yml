@@ -497,6 +497,15 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
 
+      - name: Check out verification script from the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-workflow
+          sparse-checkout: packaging/verify-npm.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -518,7 +527,7 @@ jobs:
           npm publish --access public --provenance
 
       - name: Verify npm registry visibility
-        run: bash packaging/verify-npm.sh
+        run: bash release-workflow/packaging/verify-npm.sh
 
   pages:
     needs: [publish]
