@@ -214,7 +214,7 @@ Session mode: Antigravity's cycle mode, Cursor's `auto-run`, and `sandbox` when 
 
 ### `session_clock`
 
-Elapsed session time, such as `⏱ 14m`, from the duration the CLI reports or the start of the session transcript. Priority 35. Default color gray.
+Elapsed session time, such as `⏱ 14m`, from the duration the CLI reports or the start of the session transcript. In Codex CLI, the clock starts with the first statusline request when session timing is unavailable. Priority 35. Default color gray.
 
 No extra options.
 

@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -134,15 +136,29 @@ fn usable_window(resolved: u64, effective_pct: u64) -> u64 {
     resolved.saturating_mul(effective_pct.clamp(1, 100)) / 100
 }
 
+fn read_bounded(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > max_bytes {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max_bytes).then_some(bytes)
+}
+
 fn read_codex_config_hints(
     path: &Path,
     codex_home: &Path,
     env: &dyn RuntimeEnv,
 ) -> (Option<u64>, Option<PathBuf>) {
-    let Ok(raw) = std::fs::read_to_string(path) else {
+    let Some(bytes) = read_bounded(path, MAX_CODEX_CONFIG_BYTES) else {
         return (None, None);
     };
-    let Ok(table) = toml::from_str::<toml::Table>(&raw) else {
+    let Ok(raw) = std::str::from_utf8(&bytes) else {
+        return (None, None);
+    };
+    let Ok(table) = toml::from_str::<toml::Table>(raw) else {
         return (None, None);
     };
     let configured_window = table
@@ -175,7 +191,7 @@ fn resolve_catalog_path(raw: &str, codex_home: &Path, env: &dyn RuntimeEnv) -> P
 
 fn load_catalog_file(path: &Path, configured_window: Option<u64>) -> CodexModelCatalog {
     let mut catalog = CodexModelCatalog::with_configured_window(configured_window);
-    let Ok(bytes) = std::fs::read(path) else {
+    let Some(bytes) = read_bounded(path, MAX_MODELS_CACHE_BYTES) else {
         return catalog;
     };
     let Ok(val) = serde_json::from_slice::<Value>(&bytes) else {

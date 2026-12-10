@@ -36,6 +36,14 @@ pub(crate) struct LocalCodexSession {
     quotas: Vec<QuotaBucket>,
 }
 
+pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) -> SessionSnapshot {
+    let local = load_statusline_session(
+        state.get("thread").and_then(|thread| thread["id"].as_str()),
+        env,
+    );
+    parse_statusline_snapshot(state, &local, None, None)
+}
+
 pub(crate) fn load_statusline_session(
     thread_id: Option<&str>,
     env: &dyn RuntimeEnv,
@@ -50,7 +58,7 @@ pub(crate) fn load_statusline_session(
 pub(crate) fn parse_statusline_snapshot(
     state: &Map<String, Value>,
     local: &LocalCodexSession,
-    catalog: &CodexModelCatalog,
+    catalog: Option<&CodexModelCatalog>,
     fallback_start_unix: Option<i64>,
 ) -> SessionSnapshot {
     let thread = state.get("thread").unwrap_or(&Value::Null);
@@ -89,7 +97,8 @@ pub(crate) fn parse_statusline_snapshot(
     if snapshot.session_duration_ms.is_none() && snapshot.session_start_unix.is_none() {
         snapshot.session_start_unix = fallback_start_unix;
     }
-    let model_window_hint = catalog.context_window_for(snapshot.model.as_ref());
+    let model_window_hint =
+        catalog.and_then(|catalog| catalog.context_window_for(snapshot.model.as_ref()));
     if context["context_window_size"].is_number()
         || context["used_percentage"].is_number()
         || context["used_tokens"].is_number()
@@ -134,13 +143,13 @@ pub(crate) fn parse_statusline_snapshot(
         Some(ctx) if ctx.size == 0 => {
             ctx.size = model_window_hint.unwrap_or(0);
         }
-        None => {
+        None if catalog.is_some() => {
             snapshot.context = Some(ContextWindow {
                 size: model_window_hint.unwrap_or(0),
                 ..ContextWindow::default()
             });
         }
-        Some(_) => {}
+        _ => {}
     }
     snapshot
 }

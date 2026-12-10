@@ -153,7 +153,7 @@ impl Background {
         let snapshot = parse_statusline_snapshot(
             state,
             local.map_or(&empty_session, |local| &local.value),
-            &self.catalog,
+            Some(&self.catalog),
             Some(view_start_unix),
         );
         let fallback = WorkspaceInfo {
