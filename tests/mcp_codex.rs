@@ -645,3 +645,604 @@ fn unix_process_alive(pid: u32) -> bool {
     let trimmed = state.trim();
     !trimmed.is_empty() && !trimmed.starts_with('Z')
 }
+
+fn footer_plain_text(reply: &Value) -> String {
+    let text = reply["result"]["contents"][0]["text"]
+        .as_str()
+        .expect("resource text");
+    let ui_json: Value = serde_json::from_str(text).expect("ui json");
+    if let Some(plain) = ui_json.as_str() {
+        return plain.to_string();
+    }
+    ui_json["children"]
+        .as_array()
+        .expect("Codex UI text spans")
+        .iter()
+        .map(|child| {
+            child
+                .as_str()
+                .unwrap_or_else(|| child["children"][0].as_str().unwrap())
+        })
+        .collect()
+}
+
+struct ChannelReader {
+    rx: Receiver<Vec<u8>>,
+    buf: Vec<u8>,
+    pos: usize,
+}
+
+impl std::io::Read for ChannelReader {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        let data = self.fill_buf()?;
+        let n = data.len().min(out.len());
+        out[..n].copy_from_slice(&data[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl BufRead for ChannelReader {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        while self.pos >= self.buf.len() {
+            match self.rx.recv() {
+                Ok(chunk) => {
+                    self.buf = chunk;
+                    self.pos = 0;
+                }
+                Err(_) => {
+                    self.buf.clear();
+                    self.pos = 0;
+                    return Ok(&[]);
+                }
+            }
+        }
+        Ok(&self.buf[self.pos..])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.pos = (self.pos + amt).min(self.buf.len());
+    }
+}
+
+struct ChannelWriter {
+    tx: mpsc::Sender<Value>,
+    buf: Vec<u8>,
+}
+
+impl Write for ChannelWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.buf.extend_from_slice(data);
+        while let Some(pos) = self.buf.iter().position(|&b| b == b'\n') {
+            let line = self.buf.drain(..=pos).collect::<Vec<_>>();
+            let text = String::from_utf8_lossy(&line);
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                let val: Value = serde_json::from_str(trimmed).expect("valid MCP JSON response");
+                let _ = self.tx.send(val);
+            }
+        }
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn with_in_process_mcp<F>(env: &TestEnv, f: F)
+where
+    F: FnOnce(&mut dyn FnMut(&Value) -> Value, &mut dyn FnMut(&Value, &str) -> String),
+{
+    let (req_tx, req_rx) = mpsc::channel::<Vec<u8>>();
+    let (resp_tx, resp_rx) = mpsc::channel::<Value>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let reader = ChannelReader {
+                rx: req_rx,
+                buf: Vec::new(),
+                pos: 0,
+            };
+            let mut writer = ChannelWriter {
+                tx: resp_tx,
+                buf: Vec::new(),
+            };
+            let mut stderr = Vec::new();
+            let code = omniline::mcp::serve_codex(reader, &mut writer, &mut stderr, None, env);
+            assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&stderr));
+        });
+
+        let mut request = |payload: &Value| -> Value {
+            let mut bytes = payload.to_string().into_bytes();
+            bytes.push(b'\n');
+            req_tx.send(bytes).expect("send MCP request");
+            resp_rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("receive MCP response")
+        };
+
+        let mut wait_for_footer = |payload: &Value, expected: &str| -> String {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                let mut bytes = payload.to_string().into_bytes();
+                bytes.push(b'\n');
+                req_tx.send(bytes).expect("send MCP request");
+                let reply = resp_rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("receive MCP response");
+                let plain = footer_plain_text(&reply);
+                if plain.contains(expected) {
+                    return plain;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "missing {expected:?} in {plain:?}"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+
+        f(&mut request, &mut wait_for_footer);
+        drop(req_tx);
+    });
+}
+
+#[test]
+fn mcp_codex_pre_prompt_renders_model_window_zero_tokens_and_switches_models() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+lines = [
+  ["model", "context_bar", "tokens"],
+  ["quota", "session_clock"],
+  ["mode"]
+]
+"#,
+    );
+    let codex_home = env.root.path().join("home").join(".codex");
+    std::fs::create_dir_all(&codex_home).expect("create codex home");
+    std::fs::write(
+        codex_home.join("models_cache.json"),
+        json!({
+            "models": [
+                {
+                    "slug": "gpt-6.2-sol",
+                    "display_name": "GPT-6.2-Sol",
+                    "context_window": 272000
+                },
+                {
+                    "slug": "gpt-6-max",
+                    "display_name": "GPT-6-Max",
+                    "context_window": 1000000,
+                    "effective_context_window_percent": 100
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .expect("write models_cache.json");
+
+    let make_request = |model_id: &str, display_name: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "account": {
+                            "rate_limits": [{
+                                "limit_id": "codex",
+                                "primary_limit": {
+                                    "used_percent": 0.0,
+                                    "window_minutes": 300,
+                                    "resets_in_seconds": 17940
+                                },
+                                "secondary_limit": {
+                                    "used_percent": 3.0,
+                                    "window_minutes": 10080,
+                                    "resets_in_seconds": 558000
+                                }
+                            }]
+                        },
+                        "thread": {
+                            "id": null,
+                            "model": {
+                                "id": model_id,
+                                "display_name": display_name,
+                                "reasoning_level": "medium"
+                            },
+                            "approval": { "policy": "on-request" },
+                            "permissions": { "type": "workspace-write" },
+                            "usage": {
+                                "context": {
+                                    "context_window_size": null,
+                                    "used_tokens": null,
+                                    "used_percentage": null
+                                },
+                                "total": null
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    let mut mcp = LiveMcp::start(&env);
+    let initial_request = make_request("gpt-6.2-sol", "GPT-6.2-Sol");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let plain = loop {
+        let reply = mcp.request(&initial_request);
+        let text = footer_plain_text(&reply);
+        if text == "loading status line" {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for statusline"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        assert!(
+            !text.contains("–/–"),
+            "first rendered frame must not flicker through –/– when models_cache.json defines the model: {text}"
+        );
+        break text;
+    };
+    let rows: Vec<&str> = plain.lines().collect();
+    assert_eq!(rows.len(), 3, "expected 3 rows, got: {rows:?}");
+    assert_eq!(
+        rows[0],
+        "GPT-6.2-Sol (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0"
+    );
+    assert!(
+        !rows[0].contains('⚡'),
+        "cache should hide when 0: {rows:?}"
+    );
+    assert!(rows[1].contains("5h 0%"), "missing 5h quota: {}", rows[1]);
+    assert!(rows[1].contains("wk 3%"), "missing wk quota: {}", rows[1]);
+    assert!(
+        rows[1].contains("⏱ "),
+        "missing live session clock: {}",
+        rows[1]
+    );
+    assert_eq!(rows[2], "on-request · sandbox");
+
+    // Switching models before any prompt updates the context window immediately from the cached catalog.
+    let switched = mcp.request(&make_request("gpt-6-max", "GPT-6-Max"));
+    let switched_plain = footer_plain_text(&switched);
+    let switched_rows: Vec<&str> = switched_plain.lines().collect();
+    assert_eq!(
+        switched_rows[0],
+        "GPT-6-Max (medium) | Context: [░░░░░░░░░░░░░░░░] –/1.0M | ↓0 ↑0"
+    );
+}
+
+#[test]
+fn mcp_codex_pre_prompt_without_model_catalog_renders_unknown_window_and_compacts() {
+    let request = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "resources/read",
+        "params": {
+            "uri": "ui://omniline/statusline",
+            "_meta": {
+                "com.openai/codex-statusline-state": {
+                    "thread": {
+                        "id": null,
+                        "model": {
+                            "id": "unlisted-model",
+                            "display_name": "Unlisted Model",
+                            "reasoning_level": "medium"
+                        },
+                        "usage": null
+                    }
+                }
+            }
+        }
+    });
+
+    let wide_env = TestEnv::new().with_var("COLUMNS", "160");
+    wide_env.write_config(r#"lines = [["model", "context_bar", "tokens", "session_clock"]]"#);
+    with_in_process_mcp(&wide_env, |_, wait_for_footer| {
+        let plain = wait_for_footer(&request, "–/–");
+        assert_eq!(
+            plain,
+            "Unlisted Model (medium) | Context: [░░░░░░░░░░░░░░░░] –/– | ↓0 ↑0 | ⏱ 0s"
+        );
+    });
+
+    let narrow_env = TestEnv::new().with_var("COLUMNS", "30");
+    narrow_env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    with_in_process_mcp(&narrow_env, |_, wait_for_footer| {
+        let plain = wait_for_footer(&request, "Ctx –");
+        assert!(plain.contains("Ctx –"), "{plain}");
+        assert!(!plain.contains('%'), "{plain}");
+    });
+}
+
+#[test]
+fn mcp_codex_pre_prompt_clock_ticks_promotes_transitions_to_rollout_and_resets_on_new() {
+    let env = TestEnv::new();
+    env.set_now_unix(1_796_000_000);
+    env.write_config(
+        r#"
+lines = [
+  ["model", "context_bar", "tokens"],
+  ["session_clock"]
+]
+"#,
+    );
+    let codex_home = env.root.path().join("home").join(".codex");
+    std::fs::create_dir_all(&codex_home).expect("create codex home");
+    std::fs::write(
+        codex_home.join("models_cache.json"),
+        json!({
+            "models": [{
+                "slug": "gpt-6-luna",
+                "display_name": "GPT-6-Luna",
+                "context_window": 272000,
+                "effective_context_window_percent": 95
+            }]
+        })
+        .to_string(),
+    )
+    .expect("write models_cache.json");
+
+    let cwd = env.root.path().join("home").join("proj");
+    std::fs::create_dir_all(&cwd).expect("create cwd");
+
+    let pre_prompt = |thread_id: Option<&str>| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": thread_id,
+                            "model": {
+                                "id": "gpt-6-luna",
+                                "display_name": "GPT-6-Luna",
+                                "reasoning_level": "medium"
+                            },
+                            "workspace": { "cwd": cwd },
+                            "usage": null
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    with_in_process_mcp(&env, |request, wait_for_footer| {
+        // 1. Pre-prompt at t = 0 with thread.id = null
+        let initial = wait_for_footer(&pre_prompt(None), "–/258.4k");
+        assert_eq!(
+            initial,
+            "GPT-6-Luna (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0\n⏱ 0s"
+        );
+
+        // 2. Clock advances 37s before any prompt
+        env.advance(Duration::from_secs(37));
+        let ticked = footer_plain_text(&request(&pre_prompt(None)));
+        assert_eq!(
+            ticked,
+            "GPT-6-Luna (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0\n⏱ 37s"
+        );
+
+        // 3. Thread ID is assigned (null -> "sess-1") before rollout loads: clock stays 37s
+        let promoted = footer_plain_text(&request(&pre_prompt(Some("sess-1"))));
+        assert!(
+            promoted.ends_with("⏱ 37s"),
+            "expected promoted thread to preserve 37s clock: {promoted}"
+        );
+
+        // 4. First prompt completes: rollout session_meta (58s ago) and post-prompt usage appear
+        let sessions_dir = codex_home
+            .join("sessions")
+            .join("2026")
+            .join("11")
+            .join("30");
+        std::fs::create_dir_all(&sessions_dir).expect("create sessions dir");
+        // now_unix is 1_796_000_037; 58s earlier is 1_795_999_979
+        std::fs::write(
+            sessions_dir.join("rollout-2026-11-30-sess-1.jsonl"),
+            concat!(
+                "{\"timestamp\":1795999979,\"type\":\"session_meta\",\"payload\":{\"id\":\"sess-1\",\"model\":\"gpt-6-luna\"}}\n",
+                "{\"timestamp\":1796000037,\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":171900,\"cached_input_tokens\":155000,\"output_tokens\":592},\"last_token_usage\":{\"input_tokens\":28300},\"model_context_window\":258400}}}\n"
+            ),
+        )
+        .expect("write rollout");
+
+        let post_prompt = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": "sess-1",
+                            "model": {
+                                "id": "gpt-6-luna",
+                                "display_name": "GPT-6-Luna",
+                                "reasoning_level": "medium"
+                            },
+                            "workspace": { "cwd": cwd },
+                            "usage": {
+                                "context": {
+                                    "context_window_size": 258400,
+                                    "used_tokens": 28300,
+                                    "used_percentage": 7
+                                },
+                                "total": {
+                                    "total_input_tokens": 171900,
+                                    "output_tokens": 592,
+                                    "cache_read_input_tokens": 155000
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        let after = wait_for_footer(&post_prompt, "⏱ 58s");
+        assert_eq!(
+            after,
+            "GPT-6-Luna (medium) | Context: [█░░░░░░░░░░░░░░░] 28.3k/258.4k (7%) | ↓171.9k ↑592 ⚡155.0k\n⏱ 58s"
+        );
+
+        // 5. /new starts a fresh thread ("sess-2") with null usage -> resets to 0s and pre-prompt values
+        let new_thread = footer_plain_text(&request(&pre_prompt(Some("sess-2"))));
+        assert_eq!(
+            new_thread,
+            "GPT-6-Luna (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0\n⏱ 0s"
+        );
+    });
+}
+
+#[test]
+fn mcp_codex_honors_config_window_clamp_and_custom_catalog() {
+    let make_req = |model_id: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": null,
+                            "model": { "id": model_id },
+                            "usage": null
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    let env = TestEnv::new();
+    env.set_now_unix(1_796_000_500);
+    env.write_config(r#"lines = [["model", "context_bar", "session_clock"]]"#);
+    let codex_home = env.root.path().join("home").join(".codex");
+    std::fs::create_dir_all(&codex_home).expect("create codex home");
+    std::fs::write(
+        codex_home.join("custom-models.json"),
+        json!({
+            "models": [
+                {
+                    "slug": "gpt-6-sol",
+                    "display_name": "GPT-6-Sol",
+                    "context_window": 272000,
+                    "max_context_window": 400000,
+                    "effective_context_window_percent": 90
+                },
+                {
+                    "slug": "gpt-6-open",
+                    "display_name": "GPT-6-Open",
+                    "context_window": 272000,
+                    "effective_context_window_percent": 100
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .expect("write custom catalog");
+    std::fs::write(
+        codex_home.join("config.toml"),
+        "model_context_window = 500000\nmodel_catalog_json = \"custom-models.json\"\n",
+    )
+    .expect("write codex config.toml");
+
+    with_in_process_mcp(&env, |request, wait_for_footer| {
+        // Listed model with max_context_window clamps model_context_window: min(500_000, 400_000) * 90% = 360_000
+        let clamped = wait_for_footer(&make_req("gpt-6-sol"), "–/360.0k");
+        assert_eq!(
+            clamped,
+            "gpt-6-sol | Context: [░░░░░░░░░░░░░░░░] –/360.0k | ⏱ 0s"
+        );
+
+        // Listed model without max_context_window allows config.toml to raise context_window: 500_000 * 100% = 500_000
+        let raised = footer_plain_text(&request(&make_req("gpt-6-open")));
+        assert_eq!(
+            raised,
+            "gpt-6-open | Context: [░░░░░░░░░░░░░░░░] –/500.0k | ⏱ 0s"
+        );
+    });
+
+    // Unlisted model falls back to model_context_window * default 95%: 200_000 * 95% = 190_000
+    let fallback_env = TestEnv::new();
+    fallback_env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    let fallback_codex_home = fallback_env.root.path().join("home").join(".codex");
+    std::fs::create_dir_all(&fallback_codex_home).expect("create codex home");
+    std::fs::write(
+        fallback_codex_home.join("config.toml"),
+        "model_context_window = 200000\n",
+    )
+    .expect("write codex config.toml");
+
+    with_in_process_mcp(&fallback_env, |_, wait_for_footer| {
+        let unlisted = wait_for_footer(&make_req("other-model"), "–/190.0k");
+        assert_eq!(
+            unlisted,
+            "other-model | Context: [░░░░░░░░░░░░░░░░] –/190.0k"
+        );
+    });
+}
+
+#[test]
+fn mcp_codex_lru_eviction_preserves_active_long_running_session_clock() {
+    let env = TestEnv::new();
+    env.set_now_unix(1_796_000_000);
+    env.write_config(r#"lines = [["model", "session_clock"]]"#);
+
+    let req_for = |thread_id: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {
+                "uri": "ui://omniline/statusline",
+                "_meta": {
+                    "com.openai/codex-statusline-state": {
+                        "thread": {
+                            "id": thread_id,
+                            "model": { "id": "gpt-6-luna", "display_name": "GPT-6-Luna" },
+                            "usage": null
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    with_in_process_mcp(&env, |request, wait_for_footer| {
+        let initial = wait_for_footer(&req_for("long-lived"), "⏱ 0s");
+        assert_eq!(initial, "GPT-6-Luna | ⏱ 0s");
+
+        // Advance time and touch `long-lived` while cycling through > MAX_CACHED_VIEWS (32) transient threads.
+        for i in 0..35 {
+            env.advance(Duration::from_secs(1));
+            let _ = request(&req_for(&format!("transient-{i}")));
+            if i % 10 == 0 {
+                let _ = request(&req_for("long-lived"));
+            }
+        }
+        env.advance(Duration::from_secs(5));
+
+        // Active long-lived session was kept recent and retains its full 40s clock.
+        let active = footer_plain_text(&request(&req_for("long-lived")));
+        assert_eq!(active, "GPT-6-Luna | ⏱ 40s");
+
+        // Earliest untouched transient thread was LRU-evicted and restarts at 0s.
+        let evicted = footer_plain_text(&request(&req_for("transient-0")));
+        assert_eq!(evicted, "GPT-6-Luna | ⏱ 0s");
+    });
+}

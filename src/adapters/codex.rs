@@ -1,3 +1,5 @@
+mod catalog;
+
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -12,9 +14,18 @@ use crate::model::{
     CliKind, ContextWindow, ModelInfo, QuotaBucket, QuotaWindow, SessionSnapshot, WorkspacePaths,
 };
 
+pub(crate) use catalog::{CodexCatalogCache, CodexModelCatalog};
+
 const MAX_FIRST_RECORD_BYTES: usize = 256 * 1024;
 const MAX_SESSION_TAIL_BYTES: u64 = 512 * 1024;
 const MAX_SESSION_SCAN_ENTRIES: usize = 10_000;
+
+pub(crate) fn codex_home_dir(env: &dyn RuntimeEnv) -> Option<PathBuf> {
+    env.env_var("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env.home_dir().map(|h| h.join(".codex")))
+}
 
 #[derive(Default)]
 pub(crate) struct LocalCodexSession {
@@ -30,7 +41,7 @@ pub fn parse_statusline_state(state: &Map<String, Value>, env: &dyn RuntimeEnv) 
         state.get("thread").and_then(|thread| thread["id"].as_str()),
         env,
     );
-    parse_statusline_snapshot(state, &local)
+    parse_statusline_snapshot(state, &local, None, None)
 }
 
 pub(crate) fn load_statusline_session(
@@ -47,6 +58,8 @@ pub(crate) fn load_statusline_session(
 pub(crate) fn parse_statusline_snapshot(
     state: &Map<String, Value>,
     local: &LocalCodexSession,
+    catalog: Option<&CodexModelCatalog>,
+    fallback_start_unix: Option<i64>,
 ) -> SessionSnapshot {
     let thread = state.get("thread").unwrap_or(&Value::Null);
     let model = &thread["model"];
@@ -81,6 +94,11 @@ pub(crate) fn parse_statusline_snapshot(
         }))
     });
     let mut snapshot = parse_with_local(args.as_object().expect("object literal"), local, None);
+    if snapshot.session_duration_ms.is_none() && snapshot.session_start_unix.is_none() {
+        snapshot.session_start_unix = fallback_start_unix;
+    }
+    let model_window_hint =
+        catalog.and_then(|catalog| catalog.context_window_for(snapshot.model.as_ref()));
     if context["context_window_size"].is_number()
         || context["used_percentage"].is_number()
         || context["used_tokens"].is_number()
@@ -90,6 +108,8 @@ pub(crate) fn parse_statusline_snapshot(
         let size = context["context_window_size"]
             .as_u64()
             .or_else(|| previous.as_ref().map(|ctx| ctx.size))
+            .filter(|&s| s > 0)
+            .or(model_window_hint)
             .unwrap_or_default();
         let active = context["used_tokens"]
             .as_u64()
@@ -118,6 +138,18 @@ pub(crate) fn parse_statusline_snapshot(
             active_tokens_override: Some(active.unwrap_or_default()),
             exceeds_200k_tokens: false,
         });
+    }
+    match &mut snapshot.context {
+        Some(ctx) if ctx.size == 0 => {
+            ctx.size = model_window_hint.unwrap_or(0);
+        }
+        None if catalog.is_some() => {
+            snapshot.context = Some(ContextWindow {
+                size: model_window_hint.unwrap_or(0),
+                ..ContextWindow::default()
+            });
+        }
+        _ => {}
     }
     snapshot
 }
@@ -371,11 +403,7 @@ fn load_local_session(
 }
 
 fn find_codex_session_file(session_id: &str, env: &dyn RuntimeEnv) -> Option<PathBuf> {
-    let codex_home = env
-        .env_var("CODEX_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env.home_dir().map(|h| h.join(".codex")))?;
+    let codex_home = codex_home_dir(env)?;
     let sessions_root = codex_home.join("sessions");
     if !sessions_root.is_dir() {
         return None;

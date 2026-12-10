@@ -283,7 +283,7 @@ pub(super) fn render_context_bar(
     let width = cfg.width.max(1);
     let base_color = resolve_color(cfg.color.as_deref(), ColorToken::Blue);
     let Some(used) = ctx.effective_used_percentage() else {
-        return render_unknown_context_usage(ctx.size, width, base_color);
+        return render_unknown_context_usage(snapshot.cli, ctx.size, width, base_color);
     };
     let filled = ((width as f64) * (used / 100.0)).round() as usize;
     let filled = filled.min(width);
@@ -337,22 +337,28 @@ pub(super) fn render_context_bar(
     })
 }
 
-/// Hosts such as Claude Code report the window size before the first API call but
-/// leave usage null. The baseline (system prompt, tools, memory files) is unknown
-/// until then, so show the size with a placeholder rather than a misleading 0%.
+/// Hosts such as Claude Code and Codex CLI may not have context usage before the
+/// first API call. Show the window size (or `–/–` in Codex when the size is also
+/// unknown) rather than hiding or showing a misleading 0%.
 fn render_unknown_context_usage(
+    cli: Option<CliKind>,
     size: u64,
     width: usize,
     base_color: ColorToken,
 ) -> Option<RenderedSegment> {
-    if size == 0 {
+    if size == 0 && cli != Some(CliKind::Codex) {
         return None;
     }
+    let limit = if size > 0 {
+        format_tokens(size)
+    } else {
+        "–".to_string()
+    };
     Some(RenderedSegment {
         spans: vec![
             StyledSpan::colored("Context: [", base_color),
             StyledSpan::colored("░".repeat(width), ColorToken::Gray),
-            StyledSpan::colored(format!("] –/{}", format_tokens(size)), base_color),
+            StyledSpan::colored(format!("] –/{limit}"), base_color),
         ],
         compact_spans: Some(vec![
             StyledSpan::colored("Ctx ", base_color),
