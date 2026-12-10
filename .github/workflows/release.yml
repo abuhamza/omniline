@@ -460,6 +460,12 @@ jobs:
     env:
       PUBLISH_TO_CRATES: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
+      - name: Report disabled crates.io publication
+        if: env.PUBLISH_TO_CRATES != 'true'
+        run: |
+          echo '::warning::crates.io publication skipped: CARGO_REGISTRY_TOKEN is not configured.'
+          echo '### crates.io: skipped (CARGO_REGISTRY_TOKEN is not configured)' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: env.PUBLISH_TO_CRATES == 'true'
         with:
@@ -491,6 +497,15 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
 
+      - name: Check out verification script from the workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-workflow
+          sparse-checkout: packaging/verify-npm.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -510,6 +525,9 @@ jobs:
             exit 0
           fi
           npm publish --access public --provenance
+
+      - name: Verify npm registry visibility
+        run: bash release-workflow/packaging/verify-npm.sh
 
   pages:
     needs: [publish]
