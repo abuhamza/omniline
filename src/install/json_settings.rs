@@ -1,5 +1,3 @@
-//! Adds and removes the `statusLine` entry in JSON settings files (Claude Code, Antigravity, Cursor Agent).
-
 use super::*;
 
 pub(super) fn patch_json_settings(

@@ -12,7 +12,6 @@ const GEMINI_SNAKE_FIXTURE: &str = include_str!("fixtures/gemini-payload-snake.j
 #[test]
 fn claude_adapter_renders_cost_unified_quota_pacing_session_clock_and_cli_badge() {
     let env = TestEnv::new();
-    // 2026-11-30T01:00:00Z = 1_796_000_400; 5h resets_at = 1_796_014_800 (4h remaining, 20% elapsed, 60% used -> over-pace!)
     env.set_now_unix(1_796_000_400);
     env.write_config(
         r#"
@@ -29,7 +28,6 @@ lines = [
     let lines: Vec<&str> = plain.lines().collect();
     assert_eq!(lines.len(), 2, "got: {lines:?}");
 
-    // mode is absent in Claude Code and must hide cleanly without dangling separators
     assert!(
         lines[0].contains("[claude]"),
         "missing cli badge: {}",
@@ -84,7 +82,6 @@ fn session_clock_reads_local_transcript_start_timestamp_when_payload_omits_durat
     )
     .expect("write transcript");
 
-    // Clock at 01:15:00Z -> 1h15m elapsed
     env.set_now_unix(1_795_996_800 + 4500);
     env.write_config(r#"lines = [["model", "session_clock"]]"#);
 
@@ -325,8 +322,6 @@ show_effort = "not-a-bool"
 
 #[test]
 fn claude_pre_prompt_payload_shows_context_window_size_with_unknown_usage() {
-    // Captured from Claude Code 2.1.337 before the first prompt: the window size is
-    // known but `used_percentage` and `current_usage` are null until the first API call.
     let env = TestEnv::new();
     env.write_config(r#"lines = [["model", "context_bar"]]"#);
     let res = run_cli(
@@ -337,7 +332,8 @@ fn claude_pre_prompt_payload_shows_context_window_size_with_unknown_usage() {
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
     assert_eq!(
         strip_ansi(&res.stdout).trim(),
-        "Opus 5.5 (medium) | Context: [░░░░░░░░░░░░░░░░] –/1.0M"
+        "Opus 5.5 (medium) | Context: [░░░░░░░░░░░░░░░░] –/1.0M",
+        "pre-prompt Claude Code 2.1.337 payload (null used_percentage/current_usage) must show window size"
     );
 }
 

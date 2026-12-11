@@ -247,7 +247,6 @@ impl Background {
                 Update::Config(config, catalog, diagnostics) => {
                     self.config = Some(*config);
                     self.catalog = catalog;
-                    // The single worker publishes config changes before results from that config.
                     self.cache.clear();
                     let _ = stderr.write_all(&diagnostics);
                 }
@@ -311,7 +310,6 @@ fn refresh(
             },
             ..SessionSnapshot::default()
         };
-        // A slow workspace probe should not delay telemetry already available from the rollout.
         if updates
             .send(Update::Session(
                 key.clone(),

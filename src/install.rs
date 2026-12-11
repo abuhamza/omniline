@@ -103,8 +103,6 @@ pub fn is_cli_detected(cli: CliKind, env: &dyn RuntimeEnv) -> bool {
     }
     if let Ok(cfg) = host_config_path(cli, env) {
         return match cli {
-            // ~/.gemini is shared with Antigravity, so require Gemini's own settings.json file.
-            // ~/.cursor is also used by the desktop app.
             CliKind::Gemini | CliKind::Cursor => cfg.is_file(),
             _ => cfg.is_file() || cfg.parent().is_some_and(|p| p.is_dir()),
         };

@@ -4,7 +4,6 @@ set -euo pipefail
 version=$(node -p "require('./packaging/npm/package.json').version")
 registry=https://registry.npmjs.org
 
-# npm can accept a publish before the new version is readable. Verify retries too.
 for attempt in {1..20}; do
   if published=$(npm view "omniline@$version" version --registry="$registry" --fetch-retries=0 --fetch-timeout=15000) &&
     [[ "$published" == "$version" ]] &&

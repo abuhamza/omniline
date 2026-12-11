@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 
-// The native binary handles npm specifics itself: `install` from the npx
-// cache copies it to a stable directory, and `update` prints the npm command.
-
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -12,8 +9,6 @@ const exeName = process.platform === "win32" ? "omniline.exe" : "omniline";
 const pkgRoot = path.join(__dirname, "..");
 const binPath = path.join(pkgRoot, "vendor", exeName);
 
-// Package managers that skip lifecycle scripts (pnpm 10 defaults,
-// --ignore-scripts, some bun setups) leave vendor/ empty: fetch it now.
 if (!fs.existsSync(binPath)) {
   const res = spawnSync(
     process.execPath,

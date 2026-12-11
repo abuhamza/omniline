@@ -76,7 +76,6 @@ impl QuotaBucket {
         self.reset_in_seconds
     }
 
-    /// Returns `Some(pace_ratio)` when consumption significantly outpaces elapsed window time.
     pub fn over_pace_ratio(
         &self,
         now_unix: i64,
@@ -137,8 +136,6 @@ pub struct ContextWindow {
     pub current_input_tokens: u64,
     pub cache_read_tokens: u64,
     pub cache_creation_tokens: u64,
-    /// Optional precomputed active context token count when a CLI's input tokens
-    /// already include cached tokens (e.g., Codex CLI).
     pub active_tokens_override: Option<u64>,
     pub exceeds_200k_tokens: bool,
 }

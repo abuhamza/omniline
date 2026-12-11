@@ -168,7 +168,6 @@ fn read_frame<R: BufRead>(reader: &mut R) -> ReadFrameResult {
                 );
             };
             if content_len > MAX_FRAME_BYTES {
-                // Close stream after reporting error to avoid desynchronizing over unconsumed body.
                 return ReadFrameResult::FatalError(
                     "Content-Length exceeds maximum frame size".to_string(),
                     Framing::ContentLength,
@@ -269,7 +268,6 @@ fn handle_message<E: Write>(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
 
-    // Validate the JSON-RPC 2.0 envelope before treating an ID-less message as a notification.
     let (true, Some(method)) = (version_ok, method) else {
         return Some(jsonrpc_error(
             id.unwrap_or(Value::Null),
@@ -278,7 +276,6 @@ fn handle_message<E: Write>(
         ));
     };
 
-    // Valid JSON-RPC 2.0 notifications omit `id` and must not receive a response.
     let req_id = id?;
 
     let params = obj.get("params").and_then(Value::as_object);

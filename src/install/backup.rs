@@ -1,5 +1,3 @@
-//! Timestamped backups of host settings files, written before any change.
-
 use super::*;
 
 pub(super) fn create_backup(

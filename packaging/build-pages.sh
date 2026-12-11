@@ -177,7 +177,6 @@ sed \
 gpg --batch --armor --export "$key_fpr" > "$out_dir/gpg.key"
 gpg --batch --export "$key_fpr" > "$out_dir/omniline.gpg"
 
-# Build signed multi-arch APT repository
 mkdir -p \
   "$out_dir/apt/pool/main/o/omniline" \
   "$out_dir/apt/dists/stable/main/binary-amd64" \
@@ -213,7 +212,6 @@ gpg --batch --yes --default-key "$key_fpr" --digest-algo SHA256 --clearsign \
 gpg --batch --yes --default-key "$key_fpr" --digest-algo SHA256 --armor --detach-sign \
   -o "$out_dir/apt/dists/stable/Release.gpg" "$out_dir/apt/dists/stable/Release"
 
-# Build signed multi-arch RPM repository
 mkdir -p \
   "$out_dir/rpm/x86_64/Packages" \
   "$out_dir/rpm/aarch64/Packages"
@@ -252,7 +250,6 @@ repo_gpgcheck=1
 gpgkey=${pages_url}/gpg.key
 EOF
 
-# Build latest release metadata for `omniline update`
 cat > "$out_dir/latest.json" <<EOF
 {
   "version": "${latest_version}",
@@ -261,7 +258,6 @@ cat > "$out_dir/latest.json" <<EOF
 }
 EOF
 
-# Build Scoop manifest for latest release
 cat > "$out_dir/omniline.json" <<EOF
 {
   "version": "${latest_version}",
@@ -287,7 +283,6 @@ cat > "$out_dir/omniline.json" <<EOF
 }
 EOF
 
-# Self-verify signatures, RPM packages, Scoop JSON, and rootless APT client resolution
 abs_out="$(realpath "$out_dir")"
 
 gpgv --keyring "$abs_out/omniline.gpg" "$abs_out/apt/dists/stable/InRelease"

@@ -7,7 +7,6 @@ const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
 #[test]
 fn agy_fixture_renders_all_four_quota_buckets_with_used_percent_and_countdown() {
     let env = TestEnv::new();
-    // Reference time for the synthetic agy quota reset windows.
     env.set_now_unix(1_735_689_600);
     let res = run_cli(&["render", "--cli", "agy"], AGY_FIXTURE, &env);
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
@@ -34,9 +33,7 @@ fn agy_fixture_renders_all_four_quota_buckets_with_used_percent_and_countdown() 
 #[test]
 fn fake_clock_drives_warning_resets_soon_and_over_pace_states() {
     let env = TestEnv::new();
-    // Base timestamp: 2026-11-30T00:00:00Z = 1795996800
     let base_unix: u64 = 1_795_996_800;
-    // Set clock to 2026-11-30T01:00:00Z (1h into a 5h window, 4h left before 05:00:00Z)
     env.set_now_unix(base_unix + 3600);
 
     let payload = r#"{
@@ -78,8 +75,6 @@ fn fake_clock_drives_warning_resets_soon_and_over_pace_states() {
         "3d remaining should not show resets soon: {plain}"
     );
 
-    // Advance fake clock by 3h45m -> gemini-5h now has 15m left (95% elapsed, 55% used -> on pace!)
-    // Also 3p-5h reset time has passed -> its usage is stale, so it shows "reset".
     env.advance(std::time::Duration::from_secs(3 * 3600 + 45 * 60));
     let res2 = run_cli(&["render", "--cli", "agy"], payload, &env);
     assert_eq!(res2.code, 0);
@@ -130,7 +125,6 @@ pacing_enabled = false
 "#,
     );
 
-    // 1.0 - 0.55 = 0.44999999999999996 in f64; inclusive threshold 45 must still trigger warning
     let payload = r#"{
         "quota": {
             "gemini-5h": {
@@ -143,7 +137,11 @@ pacing_enabled = false
     let res = run_cli(&["render", "--cli", "agy"], payload, &env);
     assert_eq!(res.code, 0);
     let plain = strip_ansi(&res.stdout);
-    assert_eq!(plain.trim(), "⚠ G 5h 45% ↻4h00m (resets soon)");
+    assert_eq!(
+        plain.trim(),
+        "⚠ G 5h 45% ↻4h00m (resets soon)",
+        "1.0 - 0.55 = 0.44999999999999996 in f64 must still trigger inclusive 45% threshold"
+    );
 }
 
 #[test]
@@ -171,7 +169,6 @@ fn malformed_multibyte_reset_time_falls_back_to_reset_in_seconds_without_panicki
 #[test]
 fn quota_bucket_whose_reset_time_has_passed_shows_reset_instead_of_stale_usage() {
     let env = TestEnv::new();
-    // 2026-11-30T06:00:00Z: one hour after the 5h window reset.
     env.set_now_unix(1_795_996_800 + 6 * 3600);
 
     let payload = r#"{

@@ -96,7 +96,6 @@ impl ThemeName {
                 ],
                 is_ansi_native: true,
             },
-            // Catppuccin Mocha
             Self::Catppuccin => ThemePalette {
                 cyan: Rgb(148, 226, 213),
                 magenta: Rgb(203, 166, 247),
@@ -114,7 +113,6 @@ impl ThemeName {
                 ],
                 is_ansi_native: false,
             },
-            // Tokyo Night
             Self::TokyoNight => ThemePalette {
                 cyan: Rgb(125, 207, 255),
                 magenta: Rgb(187, 154, 247),
@@ -132,7 +130,6 @@ impl ThemeName {
                 ],
                 is_ansi_native: false,
             },
-            // Nord
             Self::Nord => ThemePalette {
                 cyan: Rgb(136, 192, 208),
                 magenta: Rgb(180, 142, 173),
@@ -150,7 +147,6 @@ impl ThemeName {
                 ],
                 is_ansi_native: false,
             },
-            // Dracula
             Self::Dracula => ThemePalette {
                 cyan: Rgb(139, 233, 253),
                 magenta: Rgb(189, 147, 249),
@@ -168,7 +164,6 @@ impl ThemeName {
                 ],
                 is_ansi_native: false,
             },
-            // Gruvbox Dark
             Self::Gruvbox => ThemePalette {
                 cyan: Rgb(142, 192, 124),
                 magenta: Rgb(211, 134, 155),

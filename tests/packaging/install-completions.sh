@@ -46,7 +46,6 @@ prepare_archive() {
     ) > "$OMNILINE_TEST_DOWNLOAD_DIR/SHA256SUMS.txt"
 }
 
-# Archives from before the completion feature stay installable.
 prepare_archive omniline
 sh "$installer" "$tag"
 test "$("$OMNILINE_INSTALL_DIR/omniline" --version)" = "$version"

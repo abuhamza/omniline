@@ -18,8 +18,6 @@ const TIMESTAMP_KEYS: [&str; 6] = [
     "ts",
 ];
 
-/// Non-destructively read a bounded prefix of a regular local JSONL or pretty-printed JSON
-/// transcript file to find the session start timestamp, falling back to filesystem metadata.
 pub fn read_transcript_start_unix(path: &Path) -> Option<i64> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() {
@@ -45,7 +43,6 @@ pub fn read_transcript_start_unix(path: &Path) -> Option<i64> {
 fn extract_timestamp_from_bytes(bytes: &[u8]) -> Option<i64> {
     let text = String::from_utf8_lossy(bytes);
 
-    // 1. JSONL: check complete lines independently so a trailing UTF-8 split never breaks earlier records.
     for line in text.lines().take(10) {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -58,14 +55,12 @@ fn extract_timestamp_from_bytes(bytes: &[u8]) -> Option<i64> {
         }
     }
 
-    // 2. Complete multiline pretty-printed JSON document within the bounded prefix.
     if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&text)
         && let Some(ts) = find_timestamp_in_map(&map)
     {
         return Some(ts);
     }
 
-    // 3. Truncated multiline pretty-printed JSON document: scan `"key": <value>` fields in the prefix.
     extract_timestamp_from_pretty_prefix(&text)
 }
 

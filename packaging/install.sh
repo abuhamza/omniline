@@ -26,7 +26,6 @@ add_profile_loader() {
 }
 
 install_completions() {
-    # Older pinned releases predate the completion files.
     if ! tar -tzf "$tmp_dir/$archive" | grep -Fx 'completions/omniline' >/dev/null; then
         return
     fi
@@ -46,7 +45,6 @@ install_completions() {
         bash_script=$(shell_quote "$bash_dir/omniline")
         bash_loader="if [ -n \"\${BASH_VERSION:-}\" ] && [ -r $bash_script ]; then . $bash_script; fi"
         add_profile_loader "$HOME/.bashrc" '# Omniline Bash completion' "$bash_loader"
-        # A Bash login shell reads only the first available login profile.
         bash_profile=$HOME/.bash_profile
         for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
             if [ -f "$profile" ]; then

@@ -28,7 +28,6 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
     let context = get_obj(obj, "context_window").map(|window| ContextWindow {
         size: get_u64(window, "context_window_size").unwrap_or(0),
         used_percentage: get_f64(window, "used_percentage"),
-        // Cursor estimates this value from context occupancy.
         active_tokens_override: get_u64(window, "total_input_tokens"),
         ..ContextWindow::default()
     });

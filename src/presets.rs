@@ -142,8 +142,6 @@ pub fn find_builtin(name: &str) -> Option<&'static BuiltinPreset> {
         .find(|p| p.name.eq_ignore_ascii_case(name.trim()))
 }
 
-/// Resolve a built-in preset name or external TOML preset file path and validate it
-/// (including all per-CLI override blocks).
 pub fn load_preset_toml(target: &str) -> Result<(String, String, Config), String> {
     let explicit_path = target.contains('/') || target.contains('\\') || target.ends_with(".toml");
 
@@ -178,8 +176,6 @@ fn validate_preset_config(raw: &str, label: &str) -> Result<Config, String> {
     Ok(cfg)
 }
 
-/// Returns names of any enabled `[custom.<name>]` shell widgets defined in the base config
-/// or any per-CLI override.
 pub fn find_active_custom_commands(cfg: &Config) -> Vec<String> {
     let mut names = std::collections::BTreeSet::new();
     let collect = |c: &Config, out: &mut std::collections::BTreeSet<String>| {

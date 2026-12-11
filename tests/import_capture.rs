@@ -66,7 +66,6 @@ fn import_ccstatusline_fixture_produces_valid_toml_and_roundtrips_through_render
     assert_eq!(parsed.widgets.git_diff.color.as_deref(), Some("yellow"));
     assert_eq!(parsed.widgets.quota.color.as_deref(), Some("magenta"));
 
-    // Coalesced tokens-input/output/cached -> single `tokens` widget; session/weekly usage -> single `quota`
     assert!(parsed.lines[0].contains(&"model".to_string()));
     assert!(parsed.lines[0].contains(&"tokens".to_string()));
     assert_eq!(parsed.lines[0].iter().filter(|w| *w == "tokens").count(), 1);
@@ -76,7 +75,6 @@ fn import_ccstatusline_fixture_produces_valid_toml_and_roundtrips_through_render
     assert!(parsed.lines[1].contains(&"context_bar".to_string()));
     assert_eq!(parsed.lines[2], vec!["repo".to_string()]);
 
-    // Round-trip through real render
     env.set_now_unix(1_796_000_400);
     let rendered = run_cli(&["render", "--cli", "claude"], CLAUDE_FIXTURE, &env);
     assert_eq!(rendered.code, 0);
@@ -219,7 +217,6 @@ fn import_refuses_overwrite_without_force_honors_default_separator_and_warns_on_
     )
     .expect("write cc.json");
 
-    // Must refuse overwrite without --force
     let blocked = run_cli(
         &[
             "import",
@@ -239,7 +236,6 @@ fn import_refuses_overwrite_without_force_honors_default_separator_and_warns_on_
         "separator = \" KEEP \"\n"
     );
 
-    // With --force, imports defaultSeparator and warns on hex color
     let ok = run_cli(
         &[
             "import",
@@ -270,7 +266,6 @@ fn capture_handles_gemini_working_directory_multiline_email_non_string_account_a
     let env = TestEnv::new();
     env.set_now_unix(1_800_000_000);
 
-    // Project named "claude" outside home under /opt/work/claude must NOT corrupt model="claude-opus-4-6"
     let payload = serde_json::json!({
         "workingDirectory": "/opt/work/claude",
         "account_id": 987654,

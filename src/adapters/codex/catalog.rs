@@ -15,7 +15,6 @@ use super::codex_home_dir;
 
 const MAX_CODEX_CONFIG_BYTES: u64 = 256 * 1024;
 const MAX_MODELS_CACHE_BYTES: u64 = 16 * 1024 * 1024;
-/// Matches `codex-rs/protocol/src/openai_models.rs::default_effective_context_window_percent`.
 const DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT: u64 = 95;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -128,10 +127,6 @@ impl CodexCatalogCache {
     }
 }
 
-/// Mirrors `codex-rs/protocol/src/openai_models.rs::ModelInfo::usable_context_window`:
-/// `config.model_context_window` overrides `model.context_window` (clamped only against
-/// `model.max_context_window` in `codex-rs/models-manager`), and the resolved window is
-/// then scaled by `effective_context_window_percent / 100` (default 95).
 fn usable_window(resolved: u64, effective_pct: u64) -> u64 {
     resolved.saturating_mul(effective_pct.clamp(1, 100)) / 100
 }
