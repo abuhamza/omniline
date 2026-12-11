@@ -44,9 +44,9 @@ All installers verify SHA-256 checksums; macOS/Linux and `npx` install to `~/.lo
 <a id="other-install-channels"></a>
 
 <details>
-<summary>Other install channels (npm, Homebrew, APT, DNF, Scoop), updating &amp; shell completion</summary>
+<summary>Other install channels (npm, Homebrew, APT, DNF, Scoop), PATH, updating &amp; shell completion</summary>
 
-- **npm (global):** `npm install -g omniline` ([package](https://www.npmjs.com/package/omniline))
+- <a id="npm-global-install"></a>**npm (global):** `npm install -g omniline` ([package](https://www.npmjs.com/package/omniline))
 - **Homebrew (macOS / Linux):** `brew install abuhamza/tap/omniline`
 - **Scoop (Windows):** `scoop install https://abuhamza.github.io/omniline/omniline.json`
 
@@ -66,7 +66,13 @@ sudo curl -fsSLo /etc/yum.repos.d/omniline.repo https://abuhamza.github.io/omnil
 sudo dnf install omniline
 ```
 
+**PATH (macOS / Linux):** If `omniline` isn't found, run `export PATH="$HOME/.local/bin:$PATH"` (Bash/Zsh) or `fish_add_path "$HOME/.local/bin"` (Fish).
+
+<a id="updating"></a>
+
 **Updating:** Run `omniline update` for quick/`npx` installs, or upgrade via your package manager (`brew upgrade omniline`, `apt`/`dnf`, `scoop update omniline`, `npm install -g omniline@latest`).
+
+<a id="shell-tab-completion"></a>
 
 **Shell completion:** Auto-configured for Bash, Zsh, Fish, and PowerShell by installers and package managers (open a new shell to load). Manual scripts live in `completions/` inside release archives.
 
