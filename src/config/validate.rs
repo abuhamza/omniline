@@ -72,8 +72,6 @@ pub(crate) fn run_validation(
                 false
             }
         },
-        // Resolving the implicit path can fail when there is no config directory.
-        // The renderer uses built-in defaults in the same case.
         Err(_) => true,
     };
 

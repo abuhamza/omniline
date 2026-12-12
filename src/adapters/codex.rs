@@ -386,8 +386,6 @@ fn load_local_session(
     session_id: Option<&str>,
     env: Option<&dyn RuntimeEnv>,
 ) -> LocalCodexSession {
-    // Only bind to a local rollout when the request explicitly identifies a session path or ID;
-    // never guess another thread's rollout when multiple Codex sessions may be open.
     let path = if let Some(p) = explicit_path {
         Some(PathBuf::from(p))
     } else if let (Some(id), Some(e)) = (session_id, env) {
@@ -440,7 +438,6 @@ fn find_codex_session_file(session_id: &str, env: &dyn RuntimeEnv) -> Option<Pat
                 return Some(path);
             }
         }
-        // Sort ascending before pushing onto LIFO stack so newest date directories (e.g. 2026/11/30) are visited first.
         subdirs.sort();
         stack.extend(subdirs);
     }
@@ -458,7 +455,6 @@ fn parse_codex_session_file(path: &Path) -> Option<LocalCodexSession> {
     let file_len = meta.len();
     let mut out = LocalCodexSession::default();
 
-    // Read the first complete record (bounded to 256 KiB) to reliably capture `session_meta`.
     {
         let mut reader = BufReader::new((&mut file).take(MAX_FIRST_RECORD_BYTES as u64));
         let mut first_line = Vec::new();
@@ -470,8 +466,6 @@ fn parse_codex_session_file(path: &Path) -> Option<LocalCodexSession> {
         }
     }
 
-    // Read bounded tail (up to 512 KiB) so the latest `turn_context` and `token_count`
-    // remain visible even after large tool outputs.
     let seek_pos = file_len.saturating_sub(MAX_SESSION_TAIL_BYTES);
     if file.seek(SeekFrom::Start(seek_pos)).is_ok() {
         let mut tail_bytes = Vec::new();
@@ -479,7 +473,6 @@ fn parse_codex_session_file(path: &Path) -> Option<LocalCodexSession> {
         let tail_text = String::from_utf8_lossy(&tail_bytes);
         let mut lines = tail_text.lines();
         if seek_pos > 0 {
-            // Skip potentially truncated first line when seeking into the middle of the file.
             lines.next();
         }
         for line in lines {
@@ -547,7 +540,6 @@ fn extract_token_event(payload: &Map<String, Value>, out: &mut LocalCodexSession
         let total_out = total_usage
             .and_then(|u| get_u64_any(u, &["output_tokens"]))
             .unwrap_or(0);
-        // Cumulative cached tokens go to the `tokens` widget; Codex input_tokens already includes cached tokens.
         let total_cache_read = total_usage
             .or(last_usage)
             .and_then(|u| get_u64_any(u, &["cached_input_tokens"]))

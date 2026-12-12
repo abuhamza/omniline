@@ -121,7 +121,6 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
 
     let home = env.home_dir().unwrap();
 
-    // Pre-populate agy settings.json with unrelated keys
     let agy_dir = home.join(".gemini").join("antigravity-cli");
     std::fs::create_dir_all(&agy_dir).unwrap();
     let agy_settings = agy_dir.join("settings.json");
@@ -135,7 +134,6 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
     )
     .unwrap();
 
-    // Pre-populate codex config.toml with user comments & unrelated settings + existing [mcp_servers.omniline] options
     let codex_dir = home.join(".codex");
     std::fs::create_dir_all(&codex_dir).unwrap();
     let codex_cfg = codex_dir.join("config.toml");
@@ -145,13 +143,11 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
     let res = run_cli(&["install", "--all"], "", &env);
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
 
-    // 1. Timestamped backup created for existing files
     let agy_backup = agy_dir.join("settings.json.omniline-backup-1800000000.bak");
     let codex_backup = codex_dir.join("config.toml.omniline-backup-1800000000.bak");
     assert!(agy_backup.exists(), "expected agy backup");
     assert!(codex_backup.exists(), "expected codex backup");
 
-    // 2. agy & claude settings patched preserving unrelated keys and wiring direct binary
     let agy_json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&agy_settings).unwrap()).unwrap();
     assert_eq!(agy_json["theme"], "dark");
@@ -170,7 +166,6 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
         format!("{} render --cli claude", fake_omniline.display())
     );
 
-    // Stock Gemini CLI is reported honestly as unsupported without mutating ~/.gemini/settings.json
     assert!(
         !home.join(".gemini").join("settings.json").exists(),
         "stock gemini settings.json must not be fabricated"
@@ -181,7 +176,6 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
         res.stdout
     );
 
-    // 3. codex config.toml patched preserving comments, existing tables, and startup_timeout_sec
     let codex_after = std::fs::read_to_string(&codex_cfg).unwrap();
     assert!(codex_after.contains("# Personal Codex Configuration"));
     assert!(codex_after.contains("# keep animations"));
@@ -199,7 +193,6 @@ fn install_detects_clis_creates_backups_preserves_json_and_toml_comments_and_is_
     );
     assert!(res.stdout.contains("Omniline selected"));
 
-    // 4. Idempotency: advance clock and re-run install --all -> NO second backup, unchanged files
     env.advance(std::time::Duration::from_secs(60));
     let r2 = run_cli(&["install", "--all"], "", &env);
     assert_eq!(r2.code, 0, "stderr: {}", r2.stderr);
@@ -229,19 +222,16 @@ fn install_offers_and_performs_ccstatusline_import_and_honors_claude_config_dir_
         .with_binary(&spaced_omniline);
     let home = env.home_dir().unwrap();
 
-    // Place a ccstatusline config in home
     std::fs::write(
         home.join("ccstatusline-config.json"),
         include_str!("fixtures/ccstatusline-config.json"),
     )
     .unwrap();
 
-    // Closed stdin cancels interactive install cleanly
     let eof_res = run_cli(&["install"], "", &env);
     assert_eq!(eof_res.code, 0);
     assert!(!custom_claude_dir.join("settings.json").exists());
 
-    // Interactive prompt: confirm install ("y") and confirm ccstatusline import ("y")
     let res = run_cli(&["install"], "y\ny\n", &env);
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
     assert!(res.stdout.contains("ccstatusline"));
@@ -292,7 +282,6 @@ fn uninstall_cleans_wiring_preserves_shared_codex_feature_and_restores_missing_c
 
     assert_eq!(run_cli(&["install", "--all"], "", &env).code, 0);
 
-    // Uninstall codex: strips [mcp_servers.omniline], preserves comments & shared feature flag
     let u1 = run_cli(&["uninstall", "--cli", "codex"], "", &env);
     assert_eq!(u1.code, 0, "stderr: {}", u1.stderr);
     let codex_uninstalled = std::fs::read_to_string(codex_dir.join("config.toml")).unwrap();
@@ -302,7 +291,6 @@ fn uninstall_cleans_wiring_preserves_shared_codex_feature_and_restores_missing_c
     assert!(!codex_uninstalled.contains("[mcp_servers.omniline]"));
     assert!(!codex_uninstalled.contains("status_line_provider"));
 
-    // Delete live agy settings.json and verify --restore-backup recovers it from backup
     std::fs::remove_file(&agy_path).unwrap();
     let u2 = run_cli(&["uninstall", "--cli", "agy", "--restore-backup"], "", &env);
     assert_eq!(u2.code, 0, "stderr: {}", u2.stderr);
@@ -368,7 +356,6 @@ fn doctor_validates_healthy_setup_and_flags_missing_binary_or_disabled_circuit_b
         ok.stdout
     );
 
-    // Disable agy statusLine.enabled (circuit breaker) -> doctor must flag and exit non-zero
     let agy_settings = env
         .home_dir()
         .unwrap()
@@ -398,7 +385,6 @@ fn doctor_validates_healthy_setup_and_flags_missing_binary_or_disabled_circuit_b
         flagged.stderr
     );
 
-    // Re-enable agy, then remove the installed omniline binary -> doctor must detect missing launcher
     assert_eq!(run_cli(&["install", "--cli", "agy"], "", &env).code, 0);
     std::fs::remove_file(&fake_omniline).unwrap();
     let missing_bin = run_cli(&["doctor"], "", &env);

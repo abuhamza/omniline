@@ -95,7 +95,6 @@ ttl_seconds = 10
     let r1 = run_cli(&["render", "--cli", "agy"], &payload, &env);
     assert_eq!(strip_ansi(&r1.stdout).trim(), "v1");
 
-    // Mutate file on disk; within 10s TTL, cached value must be reused
     std::fs::write(&data_file, "v2\n").expect("write v2");
     env.advance(Duration::from_secs(5));
     let r2 = run_cli(&["render", "--cli", "agy"], &payload, &env);
@@ -105,7 +104,6 @@ ttl_seconds = 10
         "expected cached custom output within TTL"
     );
 
-    // Advance past 10s TTL -> command re-executes and returns v2
     env.advance(Duration::from_secs(6));
     let r3 = run_cli(&["render", "--cli", "agy"], &payload, &env);
     assert_eq!(
@@ -156,7 +154,6 @@ ttl_seconds = 0
     let res = run_cli(&["render", "--cli", "agy"], payload, &env);
     let elapsed = started.elapsed();
 
-    // Leave room for Windows shell startup while staying below the slow fixture's five seconds.
     let render_limit = Duration::from_secs(if cfg!(windows) { 3 } else { 1 });
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
     assert!(

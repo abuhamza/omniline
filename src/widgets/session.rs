@@ -1,5 +1,3 @@
-//! Widgets fed by the CLI payload: model, mode, state, tokens, context, quota, cost, clock.
-
 use super::*;
 
 pub(super) fn render_cost(snapshot: &SessionSnapshot, config: &Config) -> Option<RenderedSegment> {
@@ -78,10 +76,8 @@ pub(super) fn render_quota(
     let mut segments = Vec::with_capacity(snapshot.quotas.len());
 
     for (idx, bucket) in snapshot.quotas.iter().enumerate() {
-        // Earlier buckets (e.g. primary 5h) keep slightly higher priority than later buckets
         let priority = 90u8.saturating_sub((idx * 4) as u8);
 
-        // The window rolled over since the CLI reported usage: the percentage is stale.
         if bucket
             .reset_at_unix
             .is_some_and(|reset_at| reset_at <= now_unix)
@@ -243,7 +239,6 @@ pub(super) fn render_tokens(
     icons: &Icons,
 ) -> Option<RenderedSegment> {
     let cfg = &config.widgets.tokens;
-    // Cursor's statusline payload has no cumulative input token count.
     if cfg.disabled || snapshot.cli == Some(CliKind::Cursor) {
         return None;
     }
@@ -337,9 +332,6 @@ pub(super) fn render_context_bar(
     })
 }
 
-/// Hosts such as Claude Code and Codex CLI may not have context usage before the
-/// first API call. Show the window size (or `–/–` in Codex when the size is also
-/// unknown) rather than hiding or showing a misleading 0%.
 fn render_unknown_context_usage(
     cli: Option<CliKind>,
     size: u64,

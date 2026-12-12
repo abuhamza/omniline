@@ -52,7 +52,6 @@ for mode in ready delayed wrong unavailable stale newer; do
   echo "PASS: $mode"
 done
 
-# An older release checkout provides the package, and the workflow checkout provides the verifier.
 retry_checkout="$tmp/retry"
 mkdir -p "$retry_checkout/packaging/npm" "$retry_checkout/release-workflow/packaging"
 printf '%s\n' '{"version":"0.0.1"}' > "$retry_checkout/packaging/npm/package.json"

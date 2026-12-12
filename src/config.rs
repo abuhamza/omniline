@@ -374,8 +374,6 @@ pub fn write_config_atomically(path: &Path, content: &str) -> Result<(), String>
     write_file_preserving_target(path, content, false)
 }
 
-/// Atomically write `content` to `path`, resolving symlinks so symlinked files are updated in-place,
-/// creating temp files with private permissions on Unix, and preserving existing file permissions.
 pub fn write_file_preserving_target(
     path: &Path,
     content: &str,
@@ -459,7 +457,6 @@ pub fn write_file_preserving_target(
     Ok(())
 }
 
-/// Atomically create a new config file without overwriting any existing file or symlink.
 pub fn write_config_create_new(path: &Path, content: &str) -> Result<(), String> {
     write_file_create_new_with_mode(path, content, None)
 }

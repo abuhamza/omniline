@@ -269,7 +269,6 @@ fn update_refuses_package_manager_installs_without_network() {
     assert_eq!(backend.fetch_count(), 0);
     assert!(backend.installs().is_empty());
 
-    // Also verify full CLI subcommand wiring through `omniline update`
     let cli_res = run_cli(&["update"], "", &env);
     assert_eq!(cli_res.code, 1);
     assert!(cli_res.stderr.contains("brew upgrade omniline"));

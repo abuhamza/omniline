@@ -74,7 +74,6 @@ impl<'a> ProcessBudget<'a> {
         std::thread::spawn(move || {
             let mut kept = Vec::new();
             let mut chunk = [0; 8192];
-            // Drain the pipe even after reaching the cap so the subprocess can finish.
             loop {
                 match stdout.read(&mut chunk) {
                     Ok(0) => break,
@@ -124,7 +123,7 @@ fn terminate(child: &mut Child) {
         if let Ok(pgid) = libc::pid_t::try_from(child.id())
             && pgid > 1
         {
-            // ProcessBudget spawns Unix commands with process_group(0), so the child PID is its PGID.
+            // SAFETY: ProcessBudget spawns Unix commands with process_group(0), so pgid is the child's own group.
             let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
         }
     }

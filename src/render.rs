@@ -153,7 +153,6 @@ fn fit_segments_to_width(
         return;
     }
 
-    // Phase 1: shorten lower-priority segments to compact form (right-to-left tie-break).
     while total_line_width(segments, style, separator) > max_width {
         let candidate = segments
             .iter()
@@ -172,7 +171,6 @@ fn fit_segments_to_width(
         }
     }
 
-    // Phase 2: drop lowest-priority segments while more than one remains.
     while segments.len() > 1 && total_line_width(segments, style, separator) > max_width {
         let drop_idx = segments
             .iter()
@@ -183,7 +181,6 @@ fn fit_segments_to_width(
         segments.remove(drop_idx);
     }
 
-    // Phase 3: if the final remaining segment still exceeds max_width, truncate its text to fit.
     if segments.len() == 1 && total_line_width(segments, style, separator) > max_width {
         let overhead =
             total_line_width(segments, style, separator) - segment_width(&segments[0].spans);
@@ -208,8 +205,6 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
         max_cols
     };
 
-    // Build prefix measuring whole-string display width via `UnicodeWidthStr::width`
-    // so emoji variation selectors and combining sequences match the fit check exactly.
     let mut accumulated = String::new();
     let mut out: Vec<StyledSpan> = Vec::new();
 
@@ -236,7 +231,6 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
         }
     }
 
-    // Strip any trailing dangling joiner so ellipsis never fuses with a partial sequence.
     while let Some(last) = out.last_mut() {
         if last.text.ends_with('\u{200d}') {
             last.text.pop();
@@ -256,7 +250,6 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
         }
     }
 
-    // Final safety clamp in case a combining mark pushed the string over `max_cols`.
     while segment_width(&out) > max_cols {
         let Some(last) = out.last_mut() else {
             break;

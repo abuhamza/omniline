@@ -15,7 +15,6 @@ fn plain_powerline_and_pills_styles_render_clean_transitions_with_auto_hidden_se
     let env = TestEnv::new();
     env.set_now_unix(1_735_689_600);
 
-    // Payload omits agent_state (idle) and cost -> auto-hides cleanly in all 3 styles
     for (style, nerd_fonts, expected_glyph) in [
         ("plain", false, " | "),
         ("powerline", true, "\u{e0b0}"),
@@ -50,7 +49,6 @@ lines = [["model", "agent_state", "cost", "mode", "tokens"]]
                 "nerd_fonts=false must not emit PUA glyphs for style={style}: {plain:?}"
             );
         }
-        // No doubled/empty transitions from auto-hidden widgets
         assert!(
             !plain.contains("\u{e0b0}\u{e0b0}") && !plain.contains(" |  | "),
             "broken transition in style={style}: {plain:?}"
@@ -91,7 +89,6 @@ lines = [["model", "mode", "tokens"]]
         outputs.push((theme, res.stdout));
     }
 
-    // All 6 themes must be distinct
     for i in 0..outputs.len() {
         for j in (i + 1)..outputs.len() {
             assert_ne!(
@@ -102,7 +99,6 @@ lines = [["model", "mode", "tokens"]]
         }
     }
 
-    // Verify 256-color and 16-color degradation for Catppuccin
     env.write_config(
         r#"
 theme = "catppuccin"
@@ -148,7 +144,6 @@ lines = [
 "#,
     );
 
-    // Wide terminal (200 cols): full output renders
     let wide = run_cli(
         &["render", "--cli", "agy", "--width", "200"],
         AGY_FIXTURE,
@@ -159,8 +154,6 @@ lines = [
     assert!(wide_plain.contains("auto · sandbox"));
     assert!(wide_plain.contains("Context: [░░░░░░░░░░░░░░░░]"));
 
-    // Narrow terminal (35 cols): every line's visible display width must be <= 35
-    // Higher-priority model and context_bar survive while lower-priority mode drops
     let narrow = run_cli(
         &["render", "--cli", "agy", "--width", "35"],
         AGY_FIXTURE,
@@ -181,7 +174,6 @@ lines = [
         "low-priority mode should drop at 35 cols: {narrow_plain:?}"
     );
 
-    // Narrow Powerline and Pills also stay strictly within max columns
     for style in ["powerline", "pills"] {
         env.write_config(&format!(
             r#"
@@ -207,7 +199,6 @@ lines = [["model", "mode", "tokens"], ["quota", "context_bar"]]
         }
     }
 
-    // Extreme narrow (18 cols): even single remaining widget truncates with ellipsis to fit
     env.write_config(r#"lines = [["model", "mode", "tokens"]]"#);
     let tiny = run_cli(
         &["render", "--cli", "agy", "--width", "18"],
@@ -224,7 +215,6 @@ lines = [["model", "mode", "tokens"], ["quota", "context_bar"]]
 
 #[test]
 fn ansi16_pills_keep_contrast_no_color_disables_fallback_escapes_and_tiny_widths_fit() {
-    // 1. ANSI-16 pills must never emit invisible gray-on-bright-black (`90;100`)
     let env = TestEnv::new().with_var("TERM", "linux");
     env.write_config(
         r#"
@@ -247,7 +237,6 @@ lines = [["model", "mode"]]
         res.stdout
     );
 
-    // 2. NO_COLOR disables ANSI escapes on fallback paths too
     let no_color_env = TestEnv::new().with_var("NO_COLOR", "1");
     let fb = run_cli(&["render", "--cli", "agy"], "", &no_color_env);
     assert_eq!(fb.code, 0);
@@ -257,7 +246,6 @@ lines = [["model", "mode"]]
         fb.stdout
     );
 
-    // 3. Emoji presentation sequences & tiny widths (width=5 and width=2 with pills) fit strictly
     let emoji_payload = r#"{"model":{"display_name":"☀️☀️☀️☀️☀️☀️"}}"#;
     let r5 = run_cli(
         &["render", "--cli", "agy", "--width", "5"],

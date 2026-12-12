@@ -7,8 +7,6 @@ pub fn system_time_to_unix(time: SystemTime) -> i64 {
     }
 }
 
-/// Parse an RFC-3339 / ISO-8601 timestamp (e.g. `2025-01-01T04:01:00Z` or with offset)
-/// into Unix epoch seconds.
 pub fn parse_rfc3339_unix(input: &str) -> Option<i64> {
     let s = input.trim();
     if !s.is_ascii() || s.len() < 20 {
@@ -65,7 +63,7 @@ pub fn parse_rfc3339_unix(input: &str) -> Option<i64> {
         return None;
     };
 
-    let days = days_from_civil(year, month, day)?;
+    let days = hinnant_days_from_civil(year, month, day)?;
     let secs = days
         .checked_mul(86_400)?
         .checked_add(i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second.min(59)))?
@@ -77,8 +75,7 @@ fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
 }
 
-/// Howard Hinnant's civil-to-days algorithm (days since 1970-01-01).
-fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
+fn hinnant_days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
     let max_day = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
