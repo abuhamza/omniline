@@ -32,7 +32,6 @@ fn tui_renders_3_pane_layout_and_updates_live_preview_on_cli_width_theme_style_n
     let env = TestEnv::new();
     let mut app = EditorApp::load(None, &env).expect("load default editor app");
 
-    // 1. Initial frame check (no keys yet)
     let term = run_with_backend(&mut app, TestBackend::new(110, 28), [], &env).expect("render");
     let frame = buffer_text(&term);
     assert!(
@@ -60,8 +59,6 @@ fn tui_renders_3_pane_layout_and_updates_live_preview_on_cli_width_theme_style_n
         "expected live agy preview:\n{frame}"
     );
 
-    // 2. Cycle CLI (c -> claude), decrease width (-), cycle theme (t -> catppuccin),
-    //    cycle style (y -> powerline), toggle nerd fonts (n -> true)
     let mut app2 = EditorApp::load(None, &env).expect("load app");
     let term2 = run_with_backend(
         &mut app2,
@@ -102,7 +99,6 @@ fn tui_renders_3_pane_layout_and_updates_live_preview_on_cli_width_theme_style_n
         "nerd fonts must toggle on:\n{frame2}"
     );
 
-    // 3. Cycle preset (p -> compact/nord, p -> powerline/tokyo-night) updates layout and look
     let mut app3 = EditorApp::load(None, &env).expect("load app");
     let _ = run_with_backend(
         &mut app3,
@@ -171,20 +167,19 @@ separator = " :: "
     );
 
     let mut app = EditorApp::load(Some(&cfg_path), &env).expect("load config");
-    // Add first widget, reorder it above `mode`, toggle/delete `mode`, switch theme, save, and quit.
     let _term = run_with_backend(
         &mut app,
         TestBackend::new(110, 28),
         [
             key(KeyCode::Char('a')),
-            key(KeyCode::Enter), // adds widget to line 1 (now: model, mode, <added>)
-            shift_key('K'),      // moves newly added widget up (now: model, <added>, mode)
-            key(KeyCode::Down),  // moves cursor to `mode`
-            key(KeyCode::Char(' ')), // toggles `mode.disabled = true`
-            key(KeyCode::Char('d')), // deletes `mode` from line 1
-            key(KeyCode::Char('t')), // theme -> catppuccin
-            key(KeyCode::Char('s')), // saves to disk
-            key(KeyCode::Char('q')), // exits
+            key(KeyCode::Enter),
+            shift_key('K'),
+            key(KeyCode::Down),
+            key(KeyCode::Char(' ')),
+            key(KeyCode::Char('d')),
+            key(KeyCode::Char('t')),
+            key(KeyCode::Char('s')),
+            key(KeyCode::Char('q')),
         ],
         &env,
     )
@@ -257,20 +252,17 @@ disabled = false
 "#,
     );
 
-    // 1. At 80x16: footer keeps [s] Save & [q] Quit visible; Up in add_picker scrolls to `cli`;
-    //    switching CLI to claude surfaces [overrides.claude] mask warning when toggling model;
-    //    saving preserves `# User's personal header comment`.
     let mut app = EditorApp::load(Some(&cfg_path), &env).expect("load");
     let term = run_with_backend(
         &mut app,
         TestBackend::new(80, 16),
         [
-            key(KeyCode::Char('c')), // -> claude
-            key(KeyCode::Char(' ')), // disable model in base while [overrides.claude] forces disabled=false
-            key(KeyCode::Char('a')), // open add picker
-            key(KeyCode::Up),        // wrap to last item (`cli`), must scroll into view!
-            key(KeyCode::Enter),     // add `cli`
-            key(KeyCode::Char('s')), // save preserving comments
+            key(KeyCode::Char('c')),
+            key(KeyCode::Char(' ')),
+            key(KeyCode::Char('a')),
+            key(KeyCode::Up),
+            key(KeyCode::Enter),
+            key(KeyCode::Char('s')),
         ],
         &env,
     )
@@ -286,7 +278,6 @@ disabled = false
         "expected override indicator when [overrides.claude] masks base edit:\n{frame}"
     );
 
-    // Verify ANSI-16 pill background color actually landed on the preview cell style
     let buf = term.backend().buffer();
     let has_non_default_bg =
         (1..5).any(|y| (1..79).any(|x| buf[(x, y)].bg != ratatui::style::Color::Reset));

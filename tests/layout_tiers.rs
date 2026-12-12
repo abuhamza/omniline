@@ -1,6 +1,3 @@
-//! Pins how rows shrink at common terminal widths: which widgets switch to
-//! their compact form, which drop first, and how a lone widget is cut.
-
 mod common;
 
 use common::{TestEnv, run_cli};

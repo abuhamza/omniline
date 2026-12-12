@@ -162,8 +162,6 @@ fn resolve_color(override_name: Option<&str>, fallback: ColorToken) -> ColorToke
         .unwrap_or(fallback)
 }
 
-/// Every built-in widget name accepted in `lines`, in the order `omniline edit` lists
-/// them. Documented in docs/configuration.md.
 pub const BUILTIN_WIDGETS: [&str; 14] = [
     "model",
     "mode",

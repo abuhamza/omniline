@@ -60,7 +60,6 @@ fn git_branch_ahead_behind_git_diff_and_repo_render_inside_real_repo() {
     );
     git(&repo_dir, &["push", "-u", "origin", "main"]);
 
-    // Make a second clone to push 1 commit ahead on origin (so our repo is behind by 1)
     let other_dir = env.root.path().join("other-clone");
     git(
         env.root.path(),
@@ -75,7 +74,6 @@ fn git_branch_ahead_behind_git_diff_and_repo_render_inside_real_repo() {
     git(&other_dir, &["commit", "-m", "remote commit"]);
     git(&other_dir, &["push", "origin", "main"]);
 
-    // Fetch in our repo and add 2 local commits -> ahead 2, behind 1
     git(&repo_dir, &["fetch", "origin"]);
     std::fs::write(repo_dir.join("a.txt"), "a\n").expect("write a");
     git(&repo_dir, &["add", "a.txt"]);
@@ -84,7 +82,6 @@ fn git_branch_ahead_behind_git_diff_and_repo_render_inside_real_repo() {
     git(&repo_dir, &["add", "b.txt"]);
     git(&repo_dir, &["commit", "-m", "local 2"]);
 
-    // Uncommitted diff: replace line2 and add 2 lines (+3 insertions, -1 deletion)
     std::fs::write(repo_dir.join("README.md"), "line1\nchanged\nline3\nline4\n")
         .expect("modify readme");
 
@@ -186,12 +183,10 @@ lines = [["git_branch", "git_diff"]]
     init_repo(&repo_dir);
     let payload = agy_payload_for_cwd(&repo_dir);
 
-    // T=0: initial clean repo -> populates cache
     env.set_now_unix(1_800_000_000);
     let r1 = run_cli(&["render", "--cli", "agy"], &payload, &env);
     assert_eq!(strip_ansi(&r1.stdout).trim(), "⎇ main");
 
-    // Modify working tree without changing HEAD/index; advance clock by 2s (< 5s TTL)
     std::fs::write(repo_dir.join("README.md"), "line1\nline2\nadded\n").expect("edit file");
     env.advance(Duration::from_secs(2));
     let r2 = run_cli(&["render", "--cli", "agy"], &payload, &env);
@@ -201,7 +196,6 @@ lines = [["git_branch", "git_diff"]]
         "expected TTL cache hit within 5s window"
     );
 
-    // Advance clock past 5s TTL -> cache expires and fresh diff appears
     env.advance(Duration::from_secs(4));
     let r3 = run_cli(&["render", "--cli", "agy"], &payload, &env);
     assert_eq!(
@@ -210,7 +204,6 @@ lines = [["git_branch", "git_diff"]]
         "expected fresh git diff after TTL expiry"
     );
 
-    // Switch branch immediately WITHOUT advancing clock -> HEAD fingerprint change invalidates cache
     git(&repo_dir, &["checkout", "-b", "feature/fast"]);
     let r4 = run_cli(&["render", "--cli", "agy"], &payload, &env);
     assert_eq!(
@@ -266,7 +259,6 @@ fn unborn_repo_counts_both_staged_and_unstaged_edits() {
     git(&repo_dir, &["init", "-b", "main"]);
     std::fs::write(repo_dir.join("notes.txt"), "line1\nline2\n").expect("write");
     git(&repo_dir, &["add", "notes.txt"]);
-    // Add an unstaged 3rd line after staging
     std::fs::write(repo_dir.join("notes.txt"), "line1\nline2\nline3\n").expect("edit");
 
     let payload = agy_payload_for_cwd(&repo_dir);

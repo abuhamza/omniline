@@ -18,202 +18,225 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Render statusline from stdin JSON payload
+    #[command(about = "Render statusline from stdin JSON payload")]
     Render {
-        /// Explicitly select the source CLI adapter
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = "Explicitly select the source CLI adapter")]
         cli: Option<CliKind>,
 
-        /// Path to an explicit TOML configuration file
-        #[arg(long)]
+        #[arg(long, help = "Path to an explicit TOML configuration file")]
         config: Option<PathBuf>,
 
-        /// Override terminal width for responsive layout truncation
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Override terminal width for responsive layout truncation"
+        )]
         width: Option<u16>,
     },
-    /// Run a stdio MCP statusline server
+    #[command(about = "Run a stdio MCP statusline server")]
     Mcp {
         #[command(subcommand)]
         target: McpTarget,
     },
-    /// Scaffold a documented TOML configuration file
+    #[command(about = "Scaffold a documented TOML configuration file")]
     Init {
-        /// Path to write the config file (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Path to write the config file (defaults to $XDG_CONFIG_HOME/omniline/config.toml)"
+        )]
         config: Option<PathBuf>,
 
-        /// Built-in preset name to initialize from (default: default)
-        #[arg(long, default_value = "default")]
+        #[arg(
+            long,
+            default_value = "default",
+            help = "Built-in preset name to initialize from (default: default)"
+        )]
         preset: String,
 
-        /// Overwrite an existing configuration file
-        #[arg(long)]
+        #[arg(long, help = "Overwrite an existing configuration file")]
         force: bool,
 
-        /// Allow initializing from a preset containing enabled [custom.*] shell commands
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Allow initializing from a preset containing enabled [custom.*] shell commands"
+        )]
         allow_custom_commands: bool,
     },
-    /// Manage built-in and shareable TOML presets
+    #[command(about = "Manage built-in and shareable TOML presets")]
     Preset {
         #[command(subcommand)]
         action: PresetAction,
     },
-    /// Render active configuration against built-in sample payloads
+    #[command(about = "Render active configuration against built-in sample payloads")]
     Preview {
-        /// Preview a single CLI (defaults to all supported CLIs)
-        #[arg(long, value_enum)]
+        #[arg(
+            long,
+            value_enum,
+            help = "Preview a single CLI (defaults to all supported CLIs)"
+        )]
         cli: Option<CliKind>,
 
-        /// Simulated terminal width in columns
-        #[arg(long)]
+        #[arg(long, help = "Simulated terminal width in columns")]
         width: Option<u16>,
 
-        /// Path to an explicit TOML configuration file
-        #[arg(long)]
+        #[arg(long, help = "Path to an explicit TOML configuration file")]
         config: Option<PathBuf>,
 
-        /// Preview a built-in preset or external TOML preset file without saving
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Preview a built-in preset or external TOML preset file without saving"
+        )]
         preset: Option<String>,
     },
-    /// Import configuration from another statusline tool
+    #[command(about = "Import configuration from another statusline tool")]
     Import {
         #[command(subcommand)]
         source: ImportSource,
     },
-    /// Capture and sanitize an incoming CLI stdin payload as a shareable JSON fixture
+    #[command(
+        about = "Capture and sanitize an incoming CLI stdin payload as a shareable JSON fixture"
+    )]
     Capture {
-        /// Source CLI that produced the payload
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = "Source CLI that produced the payload")]
         cli: CliKind,
 
-        /// Destination file path (defaults to $XDG_CACHE_HOME/omniline/captures/<cli>-<ts>.json)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Destination file path (defaults to $XDG_CACHE_HOME/omniline/captures/<cli>-<ts>.json)"
+        )]
         output: Option<PathBuf>,
     },
-    /// Safely wire omniline into detected AI coding CLIs with backups
+    #[command(about = "Safely wire omniline into detected AI coding CLIs with backups")]
     Install {
-        /// Install into all detected CLIs without prompting
-        #[arg(long)]
+        #[arg(long, help = "Install into all detected CLIs without prompting")]
         all: bool,
 
-        /// Target specific CLI(s) (repeatable)
-        #[arg(long, value_parser = install_cli_parser())]
+        #[arg(
+            long,
+            value_parser = install_cli_parser(),
+            help = "Target specific CLI(s) (repeatable)"
+        )]
         cli: Vec<CliKind>,
 
-        /// Preview planned mutations without modifying host config files
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Preview planned mutations without modifying host config files"
+        )]
         dry_run: bool,
 
-        /// Override the binary path written into host CLI configs
-        #[arg(long)]
+        #[arg(long, help = "Override the binary path written into host CLI configs")]
         binary: Option<PathBuf>,
 
-        /// Automatically import a detected ccstatusline config if no omniline config exists
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Automatically import a detected ccstatusline config if no omniline config exists"
+        )]
         import_ccstatusline: bool,
     },
-    /// Remove omniline wiring or restore backups from host CLIs
+    #[command(about = "Remove omniline wiring or restore backups from host CLIs")]
     Uninstall {
-        /// Uninstall from all CLIs without prompting
-        #[arg(long)]
+        #[arg(long, help = "Uninstall from all CLIs without prompting")]
         all: bool,
 
-        /// Target specific CLI(s) (repeatable)
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, help = "Target specific CLI(s) (repeatable)")]
         cli: Vec<CliKind>,
 
-        /// Restore the most recent timestamped omniline backup when available
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Restore the most recent timestamped omniline backup when available"
+        )]
         restore_backup: bool,
 
-        /// Preview removals without modifying host config files
-        #[arg(long)]
+        #[arg(long, help = "Preview removals without modifying host config files")]
         dry_run: bool,
     },
-    /// Diagnose omniline configuration, host CLI wiring, and render latency
+    #[command(about = "Diagnose omniline configuration, host CLI wiring, and render latency")]
     Doctor {
-        /// Path to an explicit TOML configuration file
-        #[arg(long)]
+        #[arg(long, help = "Path to an explicit TOML configuration file")]
         config: Option<PathBuf>,
     },
-    /// Check a TOML configuration without applying it
+    #[command(about = "Check a TOML configuration without applying it")]
     Config {
         #[command(subcommand)]
         action: ConfigAction,
     },
-    /// Launch the interactive ratatui live-preview statusline configurator
+    #[command(about = "Launch the interactive ratatui live-preview statusline configurator")]
     Edit {
-        /// Path to an explicit TOML configuration file
-        #[arg(long)]
+        #[arg(long, help = "Path to an explicit TOML configuration file")]
         config: Option<PathBuf>,
     },
-    /// Update omniline to the latest release
+    #[command(about = "Update omniline to the latest release")]
     Update,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigAction {
-    /// Check types, keys, CLI overrides, and layout widget names
+    #[command(about = "Check types, keys, CLI overrides, and layout widget names")]
     Validate {
-        /// Path to the TOML file (defaults to omniline's usual config path)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Path to the TOML file (defaults to omniline's usual config path)"
+        )]
         config: Option<PathBuf>,
-        /// Emit machine-readable JSON diagnostics
-        #[arg(long)]
+        #[arg(long, help = "Emit machine-readable JSON diagnostics")]
         json: bool,
     },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum ImportSource {
-    /// Migrate an existing ccstatusline JSON configuration into omniline TOML
+    #[command(about = "Migrate an existing ccstatusline JSON configuration into omniline TOML")]
     Ccstatusline {
-        /// Path to ccstatusline JSON config (auto-detected if omitted)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Path to ccstatusline JSON config (auto-detected if omitted)"
+        )]
         path: Option<PathBuf>,
 
-        /// Target omniline config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Target omniline config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)"
+        )]
         config: Option<PathBuf>,
 
-        /// Print translated TOML to stdout without writing config.toml
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Print translated TOML to stdout without writing config.toml"
+        )]
         dry_run: bool,
 
-        /// Overwrite an existing omniline config.toml
-        #[arg(long)]
+        #[arg(long, help = "Overwrite an existing omniline config.toml")]
         force: bool,
     },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum PresetAction {
-    /// List curated built-in presets
+    #[command(about = "List curated built-in presets")]
     List,
-    /// Apply a built-in preset name or external TOML preset file
+    #[command(about = "Apply a built-in preset name or external TOML preset file")]
     Apply {
-        /// Built-in preset name or path to a .toml preset file
+        #[arg(help = "Built-in preset name or path to a .toml preset file")]
         target: String,
 
-        /// Target config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Target config path (defaults to $XDG_CONFIG_HOME/omniline/config.toml)"
+        )]
         config: Option<PathBuf>,
 
-        /// Allow applying a preset containing enabled [custom.*] shell commands
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Allow applying a preset containing enabled [custom.*] shell commands"
+        )]
         allow_custom_commands: bool,
     },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum McpTarget {
-    /// Serve the Codex CLI stdio JSON-RPC 2.0 MCP statusline provider
+    #[command(about = "Serve the Codex CLI stdio JSON-RPC 2.0 MCP statusline provider")]
     Codex {
-        /// Path to an explicit TOML configuration file
-        #[arg(long)]
+        #[arg(long, help = "Path to an explicit TOML configuration file")]
         config: Option<PathBuf>,
     },
 }

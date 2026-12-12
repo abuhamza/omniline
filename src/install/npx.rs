@@ -1,13 +1,8 @@
-//! `omniline install` run from the npx cache: npm may prune that cache, so the
-//! binary copies itself to a stable directory and host configs point there.
-
 use std::path::{Path, PathBuf};
 
 use crate::env::RuntimeEnv;
 use crate::update::{CURRENT_VERSION, SemVer};
 
-/// `$OMNILINE_INSTALL_DIR`, else `~/.local/bin`: the same directory the shell
-/// and PowerShell installers use, so `omniline update` later self-updates it.
 pub(super) fn stable_target(source: &Path, env: &dyn RuntimeEnv) -> Option<PathBuf> {
     let dir = env
         .env_var("OMNILINE_INSTALL_DIR")
@@ -22,8 +17,6 @@ pub(super) enum CopyOutcome {
     KeptSameOrNewer(Option<SemVer>),
 }
 
-/// Copies `source` to `target` unless `target` already holds the same or a
-/// newer omniline, so a stale npx cache never downgrades a working install.
 pub(super) fn ensure_stable_copy(
     source: &Path,
     target: &Path,
@@ -52,9 +45,6 @@ fn installed_version(path: &Path, env: &dyn RuntimeEnv) -> Option<SemVer> {
     SemVer::parse(words.next()?).ok()
 }
 
-/// Stages the copy beside the target, then swaps it in. Windows refuses to
-/// overwrite a running executable (the Codex MCP server, for one) but allows
-/// renaming it, so the old binary moves aside first, as install.ps1 does.
 fn replace_binary(source: &Path, target: &Path) -> std::io::Result<()> {
     let dir = target
         .parent()
@@ -94,8 +84,6 @@ fn replace_binary(source: &Path, target: &Path) -> std::io::Result<()> {
         return Err(e);
     }
     if moved_aside {
-        // Fails while the old executable is still running on Windows; the
-        // next install sweeps it.
         let _ = std::fs::remove_file(&backup);
     }
     Ok(())

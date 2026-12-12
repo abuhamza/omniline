@@ -25,7 +25,6 @@ pub fn run_doctor<W: Write, E: Write>(
 ) -> i32 {
     let mut errors = 0usize;
 
-    // 1. Config check
     let cfg_path = resolve_config_path(explicit_config, env).ok();
     let config = match load_config(explicit_config, env) {
         Ok(cfg) => {
@@ -55,7 +54,6 @@ pub fn run_doctor<W: Write, E: Write>(
         }
     };
 
-    // 2. Nerd Font note
     if matches!(config.style, LayoutStyle::Powerline | LayoutStyle::Pills) && !config.nerd_fonts {
         let _ = writeln!(
             stdout,
@@ -71,7 +69,6 @@ pub fn run_doctor<W: Write, E: Write>(
         let _ = writeln!(stdout, "fonts: plain Unicode mode (nerd_fonts = false)");
     }
 
-    // 3. Per-CLI wiring diagnostics
     for cli in ALL_CLIS {
         if cli == CliKind::Gemini {
             let _ = writeln!(
@@ -119,7 +116,6 @@ pub fn run_doctor<W: Write, E: Write>(
         }
     }
 
-    // 4. Sample render + latency check
     let now_unix = system_time_to_unix(env.now());
     let start = Instant::now();
     let mut sample_ok = 0usize;
@@ -143,8 +139,6 @@ pub fn run_doctor<W: Write, E: Write>(
         ALL_CLIS.len()
     );
 
-    // 5. Live render: what a CLI pays per refresh in this workspace. Custom widgets are
-    // skipped so doctor never runs shell commands from the config it is checking.
     if let Some(cwd) = env.current_dir() {
         let (mut snapshot, _) = sample_snapshot(CliKind::Claude, now_unix);
         snapshot.workspace.cwd = Some(cwd.to_string_lossy().into_owned());

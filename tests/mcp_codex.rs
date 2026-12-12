@@ -83,7 +83,7 @@ impl Drop for LiveMcp {
 #[test]
 fn mcp_codex_speaks_jsonrpc_lifecycle_and_renders_statusline_with_local_session_telemetry() {
     let env = TestEnv::new();
-    env.set_now_unix(1_796_000_400); // 2026-11-30T01:00:00Z
+    env.set_now_unix(1_796_000_400);
     env.write_config(
         r#"
 lines = [
@@ -96,7 +96,6 @@ separator = " | "
 "#,
     );
 
-    // Create a realistic local Codex session JSONL under $HOME/.codex/sessions/2026/11/30/
     let codex_sessions = env
         .root
         .path()
@@ -162,15 +161,12 @@ separator = " | "
     assert_eq!(res.code, 0, "stderr: {}", res.stderr);
 
     let responses = parse_ndjson(&res.stdout);
-    // Notification must not produce a response -> exactly 3 responses (ids 1, 2, 3)
     assert_eq!(responses.len(), 3, "got responses: {responses:?}");
 
-    // 1. initialize
     assert_eq!(responses[0]["id"], 1);
     assert_eq!(responses[0]["result"]["protocolVersion"], "2025-03-26");
     assert_eq!(responses[0]["result"]["serverInfo"]["name"], "omniline");
 
-    // 2. tools/list
     assert_eq!(responses[1]["id"], 2);
     let tools = responses[1]["result"]["tools"]
         .as_array()
@@ -180,7 +176,6 @@ separator = " | "
         "expected render_statusline tool: {tools:?}"
     );
 
-    // 3. tools/call
     assert_eq!(responses[2]["id"], 3);
     assert_eq!(responses[2]["result"]["isError"], false);
     let rendered = responses[2]["result"]["content"][0]["text"]
@@ -227,7 +222,6 @@ fn mcp_codex_degrades_gracefully_when_session_missing_and_reports_jsonrpc_errors
     assert_eq!(responses[2]["id"], 11);
     assert_eq!(responses[2]["error"]["code"], -32602);
 
-    // Server recovered from errors and rendered gracefully despite missing session file
     assert_eq!(responses[3]["id"], 12);
     let text = responses[3]["result"]["content"][0]["text"]
         .as_str()
@@ -336,7 +330,7 @@ lines = [
                 }
             }
         }),
-        json!({}), // invalid JSON-RPC envelope -> must reply with -32600, not silently drop
+        json!({}),
     ];
     let mut mcp = LiveMcp::start(&env);
     let responses = [
@@ -575,10 +569,10 @@ timeout_ms = 5000
         use std::os::windows::io::{FromRawHandle, OwnedHandle};
         use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
 
-        // Request a handle that only waits on the descendant being tested.
+        // SAFETY: Win32 FFI call requesting PROCESS_SYNCHRONIZE on the spawned descendant PID.
         let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
         assert!(!raw.is_null(), "open widget descendant process");
-        // OpenProcess returned a new, owned handle.
+        // SAFETY: OpenProcess returned a non-null, exclusively owned handle.
         unsafe { OwnedHandle::from_raw_handle(raw) }
     };
     #[cfg(unix)]
@@ -607,7 +601,7 @@ timeout_ms = 5000
             Foundation::WAIT_OBJECT_0, System::Threading::WaitForSingleObject,
         };
 
-        // The owned handle remains live through the wait.
+        // SAFETY: descendant is an owned handle that stays live for the duration of the wait.
         let wait = unsafe { WaitForSingleObject(descendant.as_raw_handle(), 2000) };
         assert_eq!(
             wait, WAIT_OBJECT_0,
@@ -909,7 +903,6 @@ lines = [
     );
     assert_eq!(rows[2], "on-request · sandbox");
 
-    // Switching models before any prompt updates the context window immediately from the cached catalog.
     let switched = mcp.request(&make_request("gpt-6-max", "GPT-6-Max"));
     let switched_plain = footer_plain_text(&switched);
     let switched_rows: Vec<&str> = switched_plain.lines().collect();
@@ -1019,14 +1012,12 @@ lines = [
     };
 
     with_in_process_mcp(&env, |request, wait_for_footer| {
-        // 1. Pre-prompt at t = 0 with thread.id = null
         let initial = wait_for_footer(&pre_prompt(None), "–/258.4k");
         assert_eq!(
             initial,
             "GPT-6-Luna (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0\n⏱ 0s"
         );
 
-        // 2. Clock advances 37s before any prompt
         env.advance(Duration::from_secs(37));
         let ticked = footer_plain_text(&request(&pre_prompt(None)));
         assert_eq!(
@@ -1034,21 +1025,18 @@ lines = [
             "GPT-6-Luna (medium) | Context: [░░░░░░░░░░░░░░░░] –/258.4k | ↓0 ↑0\n⏱ 37s"
         );
 
-        // 3. Thread ID is assigned (null -> "sess-1") before rollout loads: clock stays 37s
         let promoted = footer_plain_text(&request(&pre_prompt(Some("sess-1"))));
         assert!(
             promoted.ends_with("⏱ 37s"),
             "expected promoted thread to preserve 37s clock: {promoted}"
         );
 
-        // 4. First prompt completes: rollout session_meta (58s ago) and post-prompt usage appear
         let sessions_dir = codex_home
             .join("sessions")
             .join("2026")
             .join("11")
             .join("30");
         std::fs::create_dir_all(&sessions_dir).expect("create sessions dir");
-        // now_unix is 1_796_000_037; 58s earlier is 1_795_999_979
         std::fs::write(
             sessions_dir.join("rollout-2026-11-30-sess-1.jsonl"),
             concat!(
@@ -1097,7 +1085,6 @@ lines = [
             "GPT-6-Luna (medium) | Context: [█░░░░░░░░░░░░░░░] 28.3k/258.4k (7%) | ↓171.9k ↑592 ⚡155.0k\n⏱ 58s"
         );
 
-        // 5. /new starts a fresh thread ("sess-2") with null usage -> resets to 0s and pre-prompt values
         let new_thread = footer_plain_text(&request(&pre_prompt(Some("sess-2"))));
         assert_eq!(
             new_thread,
@@ -1162,14 +1149,12 @@ fn mcp_codex_honors_config_window_clamp_and_custom_catalog() {
     .expect("write codex config.toml");
 
     with_in_process_mcp(&env, |request, wait_for_footer| {
-        // Listed model with max_context_window clamps model_context_window: min(500_000, 400_000) * 90% = 360_000
         let clamped = wait_for_footer(&make_req("gpt-6-sol"), "–/360.0k");
         assert_eq!(
             clamped,
             "gpt-6-sol | Context: [░░░░░░░░░░░░░░░░] –/360.0k | ⏱ 0s"
         );
 
-        // Listed model without max_context_window allows config.toml to raise context_window: 500_000 * 100% = 500_000
         let raised = footer_plain_text(&request(&make_req("gpt-6-open")));
         assert_eq!(
             raised,
@@ -1177,7 +1162,6 @@ fn mcp_codex_honors_config_window_clamp_and_custom_catalog() {
         );
     });
 
-    // Unlisted model falls back to model_context_window * default 95%: 200_000 * 95% = 190_000
     let fallback_env = TestEnv::new();
     fallback_env.write_config(r#"lines = [["model", "context_bar"]]"#);
     let fallback_codex_home = fallback_env.root.path().join("home").join(".codex");
@@ -1227,7 +1211,6 @@ fn mcp_codex_lru_eviction_preserves_active_long_running_session_clock() {
         let initial = wait_for_footer(&req_for("long-lived"), "⏱ 0s");
         assert_eq!(initial, "GPT-6-Luna | ⏱ 0s");
 
-        // Advance time and touch `long-lived` while cycling through > MAX_CACHED_VIEWS (32) transient threads.
         for i in 0..35 {
             env.advance(Duration::from_secs(1));
             let _ = request(&req_for(&format!("transient-{i}")));
@@ -1237,11 +1220,9 @@ fn mcp_codex_lru_eviction_preserves_active_long_running_session_clock() {
         }
         env.advance(Duration::from_secs(5));
 
-        // Active long-lived session was kept recent and retains its full 40s clock.
         let active = footer_plain_text(&request(&req_for("long-lived")));
         assert_eq!(active, "GPT-6-Luna | ⏱ 40s");
 
-        // Earliest untouched transient thread was LRU-evicted and restarts at 0s.
         let evicted = footer_plain_text(&request(&req_for("transient-0")));
         assert_eq!(evicted, "GPT-6-Luna | ⏱ 0s");
     });

@@ -176,8 +176,6 @@ fn run_shell_command(
         c
     };
 
-    // Always bind to the supplied workspace path so nonexistent paths fail cleanly
-    // instead of running in omniline's own working directory.
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }

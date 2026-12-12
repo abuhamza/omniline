@@ -1,5 +1,3 @@
-//! Widgets fed by the local workspace: Git branch, diff, repo, worktree, and cwd.
-
 use super::*;
 
 pub(super) fn render_git_branch(

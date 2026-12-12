@@ -18,7 +18,6 @@ pub trait RuntimeEnv: Sync {
         std::env::current_exe().ok()
     }
 
-    /// Stdout of `<path> --version`, or `None` if it cannot be run.
     fn binary_version_output(&self, path: &Path) -> Option<String> {
         let out = std::process::Command::new(path)
             .arg("--version")

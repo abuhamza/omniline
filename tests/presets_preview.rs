@@ -18,7 +18,6 @@ fn init_creates_commented_toml_and_refuses_overwrite_without_force() {
         toml::from_str(&content).expect("generated config must be valid TOML");
     assert!(!parsed.lines.is_empty());
 
-    // Second run without --force must fail and preserve existing file
     std::fs::write(&cfg_path, "separator = \" CUSTOM \"\n").expect("modify config");
     let r2 = run_cli(&["init"], "", &env);
     assert_ne!(r2.code, 0, "init without --force must refuse overwrite");
@@ -27,7 +26,6 @@ fn init_creates_commented_toml_and_refuses_overwrite_without_force() {
         "separator = \" CUSTOM \"\n"
     );
 
-    // With --force, overwrites cleanly
     let r3 = run_cli(&["init", "--force"], "", &env);
     assert_eq!(r3.code, 0, "stderr: {}", r3.stderr);
     assert!(
@@ -51,7 +49,6 @@ fn preset_list_and_apply_support_all_five_builtin_presets_and_external_toml() {
         );
     }
 
-    // Apply every built-in preset and verify preview renders across all supported CLIs.
     for name in ["default", "compact", "powerline", "minimal", "developer"] {
         let applied = run_cli(&["preset", "apply", name], "", &env);
         assert_eq!(
@@ -75,7 +72,6 @@ fn preset_list_and_apply_support_all_five_builtin_presets_and_external_toml() {
         }
     }
 
-    // Apply an external shareable TOML preset file
     let ext_path = env.root.path().join("community-preset.toml");
     std::fs::write(
         &ext_path,
@@ -99,7 +95,6 @@ lines = [["cli", "model"]]
         "expected external preset formatting: {plain}"
     );
 
-    // Invalid external TOML must fail cleanly without clobbering existing config
     let bad_path = env.root.path().join("broken.toml");
     std::fs::write(&bad_path, "lines = 12345\n").expect("write bad toml");
     let bad_res = run_cli(&["preset", "apply", bad_path.to_str().unwrap()], "", &env);
@@ -130,7 +125,6 @@ fn preview_respects_narrow_width_across_all_clis() {
 fn preset_apply_gates_custom_shell_commands_validates_overrides_and_sanitizes_preview() {
     let env = TestEnv::new();
 
-    // 1. External preset with [custom.*] shell widget is refused without --allow-custom-commands
     let shell_preset = env.root.path().join("shell-preset.toml");
     std::fs::write(
         &shell_preset,
@@ -158,7 +152,6 @@ command = "echo owned"
         refused.stderr
     );
 
-    // With --allow-custom-commands, apply succeeds
     let allowed = run_cli(
         &[
             "preset",
@@ -171,7 +164,6 @@ command = "echo owned"
     );
     assert_eq!(allowed.code, 0, "stderr: {}", allowed.stderr);
 
-    // 2. Invalid per-CLI override inside preset is rejected before writing
     let bad_override = env.root.path().join("bad-override.toml");
     std::fs::write(
         &bad_override,
@@ -196,7 +188,6 @@ style = "bogus"
         rejected.stderr
     );
 
-    // 3. Control sequences in preset display fields (like separator) are stripped during preview
     let osc_preset = env.root.path().join("osc-preset.toml");
     std::fs::write(
         &osc_preset,

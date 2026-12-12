@@ -1,5 +1,3 @@
-//! Codex CLI's `config.toml`: the MCP server entry and the statusline provider selection.
-
 use super::*;
 
 pub(super) const CODEX_SERVER: &str = "omniline";

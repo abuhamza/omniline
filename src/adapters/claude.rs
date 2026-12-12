@@ -55,8 +55,6 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
                 .and_then(|u| get_u64(u, "cache_creation_input_tokens"))
                 .unwrap_or(0),
             active_tokens_override: None,
-            // Claude Code sets `exceeds_200k_tokens` as an absolute token flag even on 1M windows;
-            // compact warnings for Claude rely on `used_percentage` against `warn_threshold`.
             exceeds_200k_tokens: false,
         }
     });

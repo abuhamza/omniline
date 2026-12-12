@@ -1,27 +1,3 @@
-//! Interactive `ratatui` live-preview TUI configurator (`omniline edit`).
-//!
-//! 3-Pane ASCII Wireframe:
-//! ```text
-//! ┌─ Live Preview [CLI: agy | Width: 100 | Theme: catppuccin | Style: plain | NF: off] ───┐
-//! │ Gemini 3.8 Flash (High) | auto · sandbox | ⎇ feat/v1 ↑2 ↓1 | (+42,-7) | ↓412k ↑18k    │
-//! │ G 5h 27% ↻4h01m | G wk 11% ↻4d23h | 3P 5h 6% ↻4h41m | Context: [██████░░░░] 38%       │
-//! │ omniline › worktree: wt-v1                                                            │
-//! ├─ Lines & Widgets ──────────────────────┬─ Inspector (Theme / Style / Widget / Preset) ┤
-//! │ > Line 1                               │ Theme  : < catppuccin >   (t)                │
-//! │     [1] model                          │ Style  : < plain >        (y)                │
-//! │     [2] mode                           │ NerdFt : [ ] off          (n)                │
-//! │     [3] git_branch                     │ Preset : < default >      (p)                │
-//! │   Line 2                               │ CLI    : < agy >          (c)                │
-//! │     [1] quota                          │ Width  : < 100 >          (-/+)              │
-//! │     [2] context_bar                    │                                              │
-//! │   Line 3                               │ Selected widget: model                       │
-//! │     [1] repo                           │   enabled: yes  (Space toggles)              │
-//! └────────────────────────────────────────┴──────────────────────────────────────────────┘
-//!  [s] Save [q] Quit [p] Preset [c] CLI [-+] Width
-//!  [↑↓] Select [a] Add [d] Delete [KJ] Move [tyn] Look
-//!  [saved] Ready
-//! ```
-
 use std::collections::BTreeSet;
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
@@ -556,8 +532,6 @@ fn ensure_subtable_in_table(parent: &mut Table, key: &str) {
     }
 }
 
-/// Deterministic test seam driving `EditorApp` against any `ratatui::backend::Backend`
-/// (e.g., `TestBackend`) with a scripted sequence of `KeyEvent`s.
 pub fn run_with_backend<B, I>(
     app: &mut EditorApp,
     backend: B,

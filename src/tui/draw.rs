@@ -1,5 +1,3 @@
-//! Drawing for `omniline edit`: the preview, line tree, inspector, footer, and add picker.
-
 use super::*;
 
 impl EditorApp {

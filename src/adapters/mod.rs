@@ -197,7 +197,6 @@ pub(crate) fn parse_timestamp_val(val: &Value) -> Option<i64> {
             if raw < 0 {
                 return None;
             }
-            // Heuristic: values >= 1e12 are Unix milliseconds; convert to seconds.
             if raw >= 1_000_000_000_000 {
                 Some(raw / 1000)
             } else {

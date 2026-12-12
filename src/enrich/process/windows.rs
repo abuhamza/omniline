@@ -19,9 +19,8 @@ use windows_sys::Win32::System::Threading::{
 
 pub(super) fn spawn_in_job(command: &mut Command) -> io::Result<(Child, OwnedHandle)> {
     let job = create_job()?;
-    // Let the process start only after assignment so even an immediate child inherits the job.
     let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
-    // Both handles come from successful creation calls and remain open during assignment.
+    // SAFETY: Both handles come from successful creation calls and stay open during assignment.
     let assigned = unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) };
     let result = if assigned == 0 {
         Err(io::Error::last_os_error())
@@ -37,16 +36,16 @@ pub(super) fn spawn_in_job(command: &mut Command) -> io::Result<(Child, OwnedHan
 }
 
 fn create_job() -> io::Result<OwnedHandle> {
-    // Null pointers create an unnamed, non-inheritable job with default security attributes.
+    // SAFETY: Null pointers request default security attributes and an unnamed, non-inheritable job.
     let raw = unsafe { CreateJobObjectW(null(), null()) };
     if raw.is_null() {
         return Err(io::Error::last_os_error());
     }
-    // The returned handle is exclusively owned by this process.
+    // SAFETY: CreateJobObjectW returned a non-null handle exclusively owned by this process.
     let job = unsafe { OwnedHandle::from_raw_handle(raw) };
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    // The information class, buffer type and buffer size describe the same structure.
+    // SAFETY: JobObjectExtendedLimitInformation matches &limits and its exact byte size.
     let configured = unsafe {
         SetInformationJobObject(
             job.as_raw_handle(),
@@ -62,34 +61,36 @@ fn create_job() -> io::Result<OwnedHandle> {
 }
 
 fn resume_initial_thread(pid: u32) -> io::Result<()> {
-    // Windows ignores the process ID for thread snapshots.
+    // SAFETY: TH32CS_SNAPTHREAD snapshots all threads; Windows ignores the PID argument.
     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
     if raw == INVALID_HANDLE_VALUE {
         return Err(io::Error::last_os_error());
     }
-    // The snapshot handle is newly owned. The entry supplies an initialized, sized buffer.
+    // SAFETY: CreateToolhelp32Snapshot returned a valid handle exclusively owned by this process.
     let snapshot = unsafe { OwnedHandle::from_raw_handle(raw) };
     let mut entry = THREADENTRY32 {
         dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
         ..THREADENTRY32::default()
     };
+    // SAFETY: snapshot is a valid owned handle and entry.dwSize equals size_of::<THREADENTRY32>().
     let mut more = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
     while more != 0 {
         if entry.th32OwnerProcessID == pid {
-            // A newly created suspended process has just its initial thread.
+            // SAFETY: Win32 FFI call opening a thread ID reported by Thread32First/Thread32Next.
             let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
             if raw.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            // OpenThread returns a newly owned handle with permission to resume.
+            // SAFETY: OpenThread returned a non-null, exclusively owned handle.
             let thread = unsafe { OwnedHandle::from_raw_handle(raw) };
+            // SAFETY: thread is a valid owned handle opened with THREAD_SUSPEND_RESUME.
             if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
                 return Err(io::Error::last_os_error());
             }
             return Ok(());
         }
         entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
-        // The snapshot and entry remain valid across enumeration calls.
+        // SAFETY: snapshot stays valid and entry.dwSize was reset to size_of::<THREADENTRY32>().
         more = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
     }
     Err(io::Error::new(

@@ -1,5 +1,3 @@
-//! Keeps docs/configuration.md in step with the configuration the code accepts.
-
 use std::collections::BTreeSet;
 
 use omniline::config::{Config, CustomWidgetConfig};
@@ -10,13 +8,11 @@ use omniline::widgets::BUILTIN_WIDGETS;
 
 fn reference() -> String {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/configuration.md");
-    // Windows checkouts may convert the file to CRLF line endings.
     std::fs::read_to_string(path)
         .expect("docs/configuration.md exists")
         .replace("\r\n", "\n")
 }
 
-/// The text under `heading` up to the next heading of the same or a higher level.
 fn section<'a>(doc: &'a str, heading: &str) -> &'a str {
     let start = doc
         .find(&format!("\n{heading}\n"))
@@ -87,7 +83,6 @@ fn every_top_level_key_is_documented() {
     let doc = reference();
     let top = section(&doc, "## Top-level keys");
     let mut keys = keys_of(serde_json::to_value(Config::default()).unwrap());
-    // Empty maps are skipped when serializing, but both are valid keys.
     keys.extend(["custom".to_string(), "overrides".to_string()]);
     for key in keys {
         assert_documents_option(top, &key, "top-level keys");
@@ -131,7 +126,6 @@ fn every_theme_cli_and_preset_name_is_listed() {
     }
 }
 
-/// The Default cell of the `| `key` | type | default | description |` row in `section`.
 fn documented_default<'a>(section: &'a str, key: &str, context: &str) -> &'a str {
     let row = section
         .lines()
@@ -169,7 +163,6 @@ fn documented_defaults_match_the_code() {
     let widgets = serde_json::to_value(Config::default().widgets).unwrap();
     for name in BUILTIN_WIDGETS {
         let own = section(&doc, &format!("### `{name}`"));
-        // `disabled` and `color` live in the shared table; `color` varies per widget.
         assert_defaults_match(own, widgets[name].clone(), &["disabled", "color"], name);
     }
 
@@ -177,7 +170,6 @@ fn documented_defaults_match_the_code() {
     assert_defaults_match(
         custom,
         serde_json::to_value(CustomWidgetConfig::default()).unwrap(),
-        // `color` is unset in code and falls back to cyan when rendering.
         &["color"],
         "custom widgets",
     );
@@ -186,8 +178,6 @@ fn documented_defaults_match_the_code() {
     assert_defaults_match(
         top,
         serde_json::to_value(Config::default()).unwrap(),
-        // Tables and the multi-line layout are described in prose; the
-        // separator cell escapes its pipe for Markdown.
         &["lines", "widgets", "separator"],
         "top-level keys",
     );

@@ -1,5 +1,3 @@
-//! Statusline command strings: quoting per host CLI and recognising commands omniline owns.
-
 use super::*;
 
 pub(super) fn format_statusline_command(cli: CliKind, bin_str: &str) -> Result<String, String> {
@@ -12,7 +10,6 @@ pub(super) fn format_statusline_command(cli: CliKind, bin_str: &str) -> Result<S
 }
 
 pub(super) fn quote_cursor_command_arg(arg: &str) -> Result<String, String> {
-    // Cursor splits arguments with string-argv and spawns the executable directly.
     if !arg
         .chars()
         .any(|c| c.is_whitespace() || matches!(c, '\'' | '"'))
@@ -44,7 +41,6 @@ pub(super) fn shell_quote_arg(arg: &str) -> String {
     }
 }
 
-/// Parse the executable path and remaining arguments from a shell command line.
 pub(crate) fn parse_command_tokens(cmd: &str, cli: CliKind) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();

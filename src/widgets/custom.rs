@@ -1,5 +1,3 @@
-//! Shell-command widgets defined under `[custom.<name>]`.
-
 use super::*;
 
 pub(super) fn render_custom(
