@@ -4,13 +4,13 @@ CI runs formatting, Clippy, and tests on pull requests and pushes to `main`, wit
 
 ## Rehearse packaging
 
-Dispatch **Release** on the branch or tag you want to test, with `draft_tag` empty. The workflow builds five target binaries on matching runner architectures. It extracts the tar and ZIP archives and invokes the packaged binaries. For Linux, it also builds a `.deb` and an `.rpm`, runs the extracted `.deb` binary, and checks the RPM file list. The packages are available as workflow artifacts.
+Dispatch **Release** on the branch or tag you want to test. A manual dispatch rehearses packaging for that ref without publishing: the workflow builds five target binaries on matching runner architectures. It extracts the tar and ZIP archives and invokes the packaged binaries. For Linux, it also builds a `.deb` and an `.rpm`, runs the extracted `.deb` binary, and checks the RPM file list. The packages are available as workflow artifacts.
 
 ## Publish a version
 
 Release Please needs permission to open a release PR. For automatic PR CI, set `RELEASE_PLEASE_TOKEN` to a fine-grained personal access token scoped to this repository with contents, issues, and pull requests write access. If Release Please uses the built-in `GITHUB_TOKEN`, enable Actions-created pull requests and select **Approve workflows to run** in the release PR’s merge box when prompted. A bot update can require approval again. See [Release Please credentials](https://github.com/googleapis/release-please-action#github-credentials) and [GitHub Actions trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
 
-Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, attests the packages listed in the checksum manifest, and publishes the draft once the assets are attached. To retry packaging or asset upload for a draft, dispatch **Release** from `main` with its exact tag, for example `v0.1.0`.
+Merging the release PR bumps the package version and updates the changelog. After CI passes on the resulting `main` commit, Release Please creates a draft and version tag. The workflow packages the commit with successful CI, generates `SHA256SUMS.txt` and the Homebrew formula, attests the packages listed in the checksum manifest, and publishes the draft once the assets are attached. To retry a failed packaging or asset upload step, select **Re-run failed jobs** on the original **Release** run (`gh run rerun <run-id> --failed`, not **Re-run all jobs**, so `release-please` outputs from the initial run are preserved).
 
 Verify a download from a release produced by this workflow with:
 

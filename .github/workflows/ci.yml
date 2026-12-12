@@ -61,8 +61,10 @@ jobs:
       - run: cargo test --locked --all-targets
       - name: Verify comment ratchet did not increase against base branch
         if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest'
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
           if git show "FETCH_HEAD:.comment-ratchet.json" > /tmp/base-comment-ratchet.json 2>/dev/null; then
             COMMENT_RATCHET_BASE_JSON=/tmp/base-comment-ratchet.json cargo test --locked --test no_comments
           fi
