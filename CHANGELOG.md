@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/abuhamza/omniline/compare/v0.8.0...v0.9.0) (2026-12-12)
+
+
+### Features
+
+* **codex:** show pre-prompt statusline placeholders and live session clock ([#60](https://github.com/abuhamza/omniline/issues/60)) ([2c472a8](https://github.com/abuhamza/omniline/commit/2c472a85bde2c01da3e64023ab72081abe09a964))
+
+
+### Bug Fixes
+
+* **deps:** update yanked serde 1.0.229 to 1.0.230 ([#74](https://github.com/abuhamza/omniline/issues/74)) ([950e6c2](https://github.com/abuhamza/omniline/commit/950e6c20c6a5551252ab320b54cd68b9e48f1bfc))
+* verify npm publication and update serde_json ([#59](https://github.com/abuhamza/omniline/issues/59)) ([94753fc](https://github.com/abuhamza/omniline/commit/94753fc9a4dd93495c1a2e6bba4cd76153034840))
+
 ## [0.8.0](https://github.com/abuhamza/omniline/compare/v0.7.0...v0.8.0) (2026-12-06)
 
 
