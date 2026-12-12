@@ -1,3 +1,4 @@
+use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::config::{Config, LayoutStyle};
@@ -194,7 +195,8 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
         spans.clear();
         return;
     }
-    if segment_width(spans) <= max_cols {
+    let joined: String = spans.iter().map(|s| s.text.as_str()).collect();
+    if UnicodeWidthStr::width(joined.as_str()) <= max_cols {
         return;
     }
 
@@ -204,40 +206,43 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
     } else {
         max_cols
     };
+    let first_style = spans
+        .iter()
+        .find(|s| !s.text.is_empty())
+        .map(|s| (s.fg, s.bold));
 
-    let mut accumulated = String::new();
-    let mut out: Vec<StyledSpan> = Vec::new();
-
-    for span in spans.drain(..) {
-        let mut kept = String::new();
-        for ch in span.text.chars() {
-            let mut candidate = accumulated.clone();
-            candidate.push(ch);
-            if UnicodeWidthStr::width(candidate.as_str()) > target {
-                break;
-            }
-            accumulated = candidate;
-            kept.push(ch);
-        }
-        if !kept.is_empty() {
-            out.push(StyledSpan {
-                text: kept,
-                fg: span.fg,
-                bold: span.bold,
-            });
-        }
-        if UnicodeWidthStr::width(accumulated.as_str()) >= target {
+    let mut used_cols = 0usize;
+    let mut cut_byte = 0usize;
+    for (idx, grapheme) in joined.grapheme_indices(true) {
+        let w = UnicodeWidthStr::width(grapheme);
+        if used_cols + w > target || (w == 0 && used_cols == target) {
             break;
         }
+        used_cols += w;
+        cut_byte = idx + grapheme.len();
+    }
+    while cut_byte > 0 && UnicodeWidthStr::width(&joined[..cut_byte]) > target {
+        cut_byte = joined[..cut_byte]
+            .grapheme_indices(true)
+            .next_back()
+            .map_or(0, |(idx, _)| idx);
     }
 
-    while let Some(last) = out.last_mut() {
-        if last.text.ends_with('\u{200d}') {
-            last.text.pop();
-            if last.text.is_empty() {
-                out.pop();
-            }
+    let mut remaining = cut_byte;
+    let mut out: Vec<StyledSpan> = Vec::new();
+    for mut span in spans.drain(..) {
+        if remaining == 0 {
+            break;
+        }
+        if span.text.is_empty() {
+            continue;
+        }
+        if span.text.len() <= remaining {
+            remaining -= span.text.len();
+            out.push(span);
         } else {
+            span.text.truncate(remaining);
+            out.push(span);
             break;
         }
     }
@@ -245,28 +250,14 @@ fn truncate_spans(spans: &mut Vec<StyledSpan>, max_cols: usize) {
     if reserve_ellipsis {
         if let Some(last) = out.last_mut() {
             last.text.push('…');
+        } else if let Some((fg, bold)) = first_style {
+            out.push(StyledSpan {
+                text: "…".to_string(),
+                fg,
+                bold,
+            });
         } else {
             out.push(StyledSpan::colored("…", ColorToken::Default));
-        }
-    }
-
-    while segment_width(&out) > max_cols {
-        let Some(last) = out.last_mut() else {
-            break;
-        };
-        let had_ellipsis = reserve_ellipsis && last.text.ends_with('…');
-        if had_ellipsis {
-            last.text.pop();
-        }
-        if last.text.pop().is_none() {
-            out.pop();
-            continue;
-        }
-        if had_ellipsis {
-            last.text.push('…');
-        }
-        if last.text.is_empty() {
-            out.pop();
         }
     }
 
@@ -429,4 +420,48 @@ fn render_pills_line(
         emit_transition(&mut out, right_cap, bg, None, depth);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn joined_text(spans: &[StyledSpan]) -> String {
+        spans.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    #[test]
+    fn truncate_spans_never_allows_later_span_after_earlier_span_stops_fitting() {
+        let mut wide_cjk = vec![
+            StyledSpan::colored("漢", ColorToken::Cyan),
+            StyledSpan::colored("XY", ColorToken::Gray),
+        ];
+        truncate_spans(&mut wide_cjk, 2);
+        assert_eq!(joined_text(&wide_cjk), "…");
+
+        let mut wide_flag = vec![
+            StyledSpan::colored("🇫🇷", ColorToken::Cyan),
+            StyledSpan::colored("XY", ColorToken::Gray),
+        ];
+        truncate_spans(&mut wide_flag, 2);
+        assert_eq!(joined_text(&wide_flag), "…");
+    }
+
+    #[test]
+    fn truncate_spans_keeps_grapheme_clusters_intact_across_span_boundaries() {
+        let mut split_sun_narrow = vec![
+            StyledSpan::colored("\u{2600}", ColorToken::Cyan),
+            StyledSpan::colored("\u{fe0f}XY", ColorToken::Yellow),
+        ];
+        truncate_spans(&mut split_sun_narrow, 2);
+        assert_eq!(joined_text(&split_sun_narrow), "…");
+
+        let mut split_sun_fit = vec![
+            StyledSpan::colored("\u{2600}", ColorToken::Cyan),
+            StyledSpan::colored("\u{fe0f}XY", ColorToken::Yellow),
+        ];
+        truncate_spans(&mut split_sun_fit, 3);
+        assert_eq!(joined_text(&split_sun_fit), "\u{2600}\u{fe0f}…");
+        assert!(segment_width(&split_sun_fit) <= 3);
+    }
 }
