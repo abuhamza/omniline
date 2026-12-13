@@ -272,3 +272,55 @@ lines = [["model", "mode"]]
         );
     }
 }
+
+#[test]
+fn narrow_truncation_preserves_extended_grapheme_clusters_without_splitting() {
+    let env = TestEnv::new();
+    env.write_config(
+        r#"
+style = "plain"
+color_depth = "none"
+lines = [["model"]]
+"#,
+    );
+
+    let cases = [
+        ("☀️XY", "2", "…"),
+        ("☀️XY", "3", "☀️…"),
+        ("🇫🇷XY", "2", "…"),
+        ("🇫🇷XY", "3", "🇫🇷…"),
+        ("👩‍💻XY", "2", "…"),
+        ("👩‍💻XY", "3", "👩‍💻…"),
+        ("👨‍👩‍👧‍👦XY", "2", "…"),
+        ("👨‍👩‍👧‍👦XY", "3", "👨‍👩‍👧‍👦…"),
+        ("e\u{0301}a\u{0308}XY", "2", "e\u{0301}…"),
+        ("e\u{0301}a\u{0308}XY", "3", "e\u{0301}a\u{0308}…"),
+    ];
+
+    for (model_name, width, expected) in cases {
+        let payload = serde_json::json!({
+            "model": { "display_name": model_name }
+        })
+        .to_string();
+        let res = run_cli(
+            &["render", "--cli", "agy", "--width", width],
+            &payload,
+            &env,
+        );
+        assert_eq!(
+            res.code, 0,
+            "model={model_name:?} width={width} stderr: {}",
+            res.stderr
+        );
+        let rendered = res.stdout.trim_end_matches('\n');
+        let limit: usize = width.parse().expect("numeric width");
+        assert!(
+            UnicodeWidthStr::width(rendered) <= limit,
+            "model={model_name:?} width={width} exceeded limit: {rendered:?}"
+        );
+        assert_eq!(
+            rendered, expected,
+            "model={model_name:?} width={width} produced split cluster"
+        );
+    }
+}
