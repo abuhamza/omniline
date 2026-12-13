@@ -277,6 +277,33 @@ fn session_clock_reads_multiline_pretty_printed_gemini_transcript() {
 }
 
 #[test]
+fn session_clock_reads_large_minified_json_transcript_beyond_probe_cap() {
+    let env = TestEnv::new();
+    let transcript = env.root.path().join("large-minified.json");
+    let big_body = "x".repeat(9000);
+    std::fs::write(
+        &transcript,
+        format!(
+            "{{\"sessionId\":\"gem-2\",\"messages\":[{{\"timestamp\":\"2026-11-30T00:25:00Z\"}}],\"startTime\":\"2026-11-30T00:00:00Z\",\"payload\":\"{big_body}\"}}"
+        ),
+    )
+    .expect("write large minified transcript");
+
+    env.set_now_unix(1_795_996_800 + 1800);
+    env.write_config(r#"lines = [["model", "session_clock"]]"#);
+
+    let payload = serde_json::json!({
+        "model": { "displayName": "Gemini 2.5 Pro" },
+        "transcriptPath": transcript.to_string_lossy()
+    })
+    .to_string();
+
+    let res = run_cli(&["render", "--cli", "gemini"], &payload, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(strip_ansi(&res.stdout).trim(), "Gemini 2.5 Pro | ⏱ 30m");
+}
+
+#[test]
 fn claude_1m_context_does_not_prematurely_warn_on_exceeds_200k_flag() {
     let env = TestEnv::new();
     let payload = r#"{
