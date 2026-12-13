@@ -1227,3 +1227,111 @@ fn mcp_codex_lru_eviction_preserves_active_long_running_session_clock() {
         assert_eq!(evicted, "GPT-6-Luna | ⏱ 0s");
     });
 }
+
+#[test]
+fn mcp_codex_parses_rollout_record_starting_at_exact_tail_seek_boundary() {
+    const TAIL_WINDOW_BYTES: usize = 512 * 1024;
+
+    let env = TestEnv::new();
+    env.set_now_unix(1_796_000_400);
+    env.write_config(r#"lines = [["cli", "model", "tokens"]]"#);
+
+    let codex_sessions = env
+        .root
+        .path()
+        .join("home")
+        .join(".codex")
+        .join("sessions")
+        .join("2026")
+        .join("11")
+        .join("30");
+    std::fs::create_dir_all(&codex_sessions).expect("create codex sessions dir");
+
+    let session_meta = "{\"timestamp\":\"2026-11-30T00:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"sess-boundary\",\"model\":\"gpt-5-initial\",\"cwd\":\"/tmp/p\"}}\n";
+    let head_filler = "{\"timestamp\":\"2026-11-30T00:01:00Z\",\"type\":\"response_item\",\"payload\":{\"text\":\"filler-before-tail\"}}\n";
+    let boundary_turn = "{\"timestamp\":\"2026-11-30T00:10:00Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5.3-codex\"}}\n";
+    let token_record = "{\"timestamp\":\"2026-11-30T00:11:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":64000,\"cached_input_tokens\":22000,\"output_tokens\":4500},\"model_context_window\":256000}}}\n";
+    let tail_prefix = "{\"timestamp\":\"2026-11-30T00:12:00Z\",\"type\":\"response_item\",\"payload\":{\"text\":\"";
+    let tail_suffix = "\"}}\n";
+    let tail_pad_len = TAIL_WINDOW_BYTES
+        - boundary_turn.len()
+        - token_record.len()
+        - tail_prefix.len()
+        - tail_suffix.len();
+    let tail_filler = format!("{tail_prefix}{}{tail_suffix}", "x".repeat(tail_pad_len));
+    assert_eq!(
+        boundary_turn.len() + token_record.len() + tail_filler.len(),
+        TAIL_WINDOW_BYTES
+    );
+
+    let exact_file = codex_sessions.join("rollout-2026-11-30-sess-boundary.jsonl");
+    std::fs::write(
+        &exact_file,
+        format!("{session_meta}{head_filler}{boundary_turn}{token_record}{tail_filler}"),
+    )
+    .expect("write exact-boundary rollout");
+
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "render_statusline",
+            "arguments": { "session_id": "sess-boundary" }
+        }
+    })
+    .to_string()
+        + "\n";
+
+    let res = run_cli(&["mcp", "codex"], &req, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    let responses = parse_ndjson(&res.stdout);
+    let rendered = responses[0]["result"]["content"][0]["text"]
+        .as_str()
+        .expect("rendered text");
+    let plain = strip_ansi(rendered);
+    assert!(
+        plain.contains("gpt-5.3-codex"),
+        "expected boundary turn_context model to be preserved, got: {plain}"
+    );
+    assert!(
+        plain.contains("↓64.0k ↑4.5k ⚡22.0k"),
+        "expected token_count record in tail window, got: {plain}"
+    );
+
+    let mid_line_file = codex_sessions.join("rollout-2026-11-30-sess-midline.jsonl");
+    let mid_tail_filler = format!("{tail_prefix}y{}{tail_suffix}", "x".repeat(tail_pad_len));
+    std::fs::write(
+        &mid_line_file,
+        format!("{session_meta}{head_filler}{boundary_turn}{token_record}{mid_tail_filler}"),
+    )
+    .expect("write mid-line rollout");
+
+    let mid_req = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "render_statusline",
+            "arguments": { "session_id": "sess-midline" }
+        }
+    })
+    .to_string()
+        + "\n";
+
+    let mid_res = run_cli(&["mcp", "codex"], &mid_req, &env);
+    assert_eq!(mid_res.code, 0, "stderr: {}", mid_res.stderr);
+    let mid_responses = parse_ndjson(&mid_res.stdout);
+    let mid_rendered = mid_responses[0]["result"]["content"][0]["text"]
+        .as_str()
+        .expect("rendered text");
+    let mid_plain = strip_ansi(mid_rendered);
+    assert!(
+        mid_plain.contains("gpt-5-initial"),
+        "expected mid-line partial turn_context to be skipped cleanly, got: {mid_plain}"
+    );
+    assert!(
+        mid_plain.contains("↓64.0k ↑4.5k ⚡22.0k"),
+        "expected subsequent complete token_count record to be parsed, got: {mid_plain}"
+    );
+}

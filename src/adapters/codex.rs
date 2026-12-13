@@ -467,12 +467,22 @@ fn parse_codex_session_file(path: &Path) -> Option<LocalCodexSession> {
     }
 
     let seek_pos = file_len.saturating_sub(MAX_SESSION_TAIL_BYTES);
-    if file.seek(SeekFrom::Start(seek_pos)).is_ok() {
+    let probe_pos = seek_pos.saturating_sub(1);
+    if file.seek(SeekFrom::Start(probe_pos)).is_ok() {
         let mut tail_bytes = Vec::new();
         let _ = file.read_to_end(&mut tail_bytes);
-        let tail_text = String::from_utf8_lossy(&tail_bytes);
+        let (slice, skip_first_line) = if seek_pos == 0 {
+            (tail_bytes.as_slice(), false)
+        } else {
+            match tail_bytes.split_first() {
+                Some((&b'\n', rest)) => (rest, false),
+                Some((_, rest)) => (rest, true),
+                None => (&[][..], false),
+            }
+        };
+        let tail_text = String::from_utf8_lossy(slice);
         let mut lines = tail_text.lines();
-        if seek_pos > 0 {
+        if skip_first_line {
             lines.next();
         }
         for line in lines {
