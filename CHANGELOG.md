@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1](https://github.com/abuhamza/omniline/compare/v0.9.0...v0.9.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **codex:** preserve rollout records starting at the tail-seek boundary ([#78](https://github.com/abuhamza/omniline/issues/78)) ([9b7bbfa](https://github.com/abuhamza/omniline/commit/9b7bbfadbebb7d85e68ec2945c75d2145bc4a843))
+* **render:** truncate styled spans on extended grapheme clusters ([#76](https://github.com/abuhamza/omniline/issues/76)) ([386f80d](https://github.com/abuhamza/omniline/commit/386f80d902ce9cc4beea8aaff09ca4641ed19f72))
+* **transcript:** scan JSON prefix tokens for session start timestamps ([#77](https://github.com/abuhamza/omniline/issues/77)) ([07b8f29](https://github.com/abuhamza/omniline/commit/07b8f29d166e1374210a387cc05d177f4577fd6e))
+
 ## [0.9.0](https://github.com/abuhamza/omniline/compare/v0.8.0...v0.9.0) (2026-12-12)
 
 
