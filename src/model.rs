@@ -162,6 +162,21 @@ impl ContextWindow {
         }
     }
 
+    pub fn usage_limit(&self) -> Option<u64> {
+        let Some(pct) = self.used_percentage else {
+            return (self.size > 0).then_some(self.size);
+        };
+        let tokens = self.active_context_tokens();
+        if let Some(limit) = exact_percentage_basis(tokens, pct)
+            && (self.size == 0 || limit <= self.size)
+        {
+            return Some(limit);
+        }
+        let size_pct = (tokens as f64) * 100.0 / (self.size as f64);
+        (self.size > 0 && (size_pct - pct).abs() <= ROUNDED_PERCENTAGE_TOLERANCE)
+            .then_some(self.size)
+    }
+
     pub fn active_context_tokens(&self) -> u64 {
         if let Some(current) = self.current_usage_sum()
             && current > 0
@@ -175,4 +190,19 @@ impl ContextWindow {
         }
         0
     }
+}
+
+const ROUNDED_PERCENTAGE_TOLERANCE: f64 = 0.5 + 1e-9;
+const EXACT_PERCENTAGE_TOLERANCE: f64 = 1e-9;
+
+fn exact_percentage_basis(tokens: u64, pct: f64) -> Option<u64> {
+    if tokens == 0 || pct <= 0.0 || pct.fract() == 0.0 {
+        return None;
+    }
+    let limit = ((tokens as f64) * 100.0 / pct).round();
+    if !limit.is_finite() || limit < 1.0 {
+        return None;
+    }
+    let recomputed = (tokens as f64) * 100.0 / limit;
+    ((recomputed - pct).abs() <= EXACT_PERCENTAGE_TOLERANCE * pct.max(1.0)).then_some(limit as u64)
 }

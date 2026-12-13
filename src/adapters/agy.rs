@@ -36,13 +36,13 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
         },
     };
 
-    let exceeds_200k = get_bool(obj, "exceeds_200k_tokens").unwrap_or(false);
     let context = get_obj(obj, "context_window").map(|cw| {
         let cu = get_obj(cw, "current_usage");
+        let total_input_tokens = get_u64(cw, "total_input_tokens").unwrap_or(0);
         ContextWindow {
             size: get_u64(cw, "context_window_size").unwrap_or(0),
             used_percentage: get_f64(cw, "used_percentage").map(|p| p.clamp(0.0, 100.0)),
-            total_input_tokens: get_u64(cw, "total_input_tokens").unwrap_or(0),
+            total_input_tokens,
             total_output_tokens: get_u64(cw, "total_output_tokens").unwrap_or(0),
             current_input_tokens: cu.and_then(|u| get_u64(u, "input_tokens")).unwrap_or(0),
             cache_read_tokens: cu
@@ -51,8 +51,8 @@ pub fn parse(obj: &Map<String, Value>) -> SessionSnapshot {
             cache_creation_tokens: cu
                 .and_then(|u| get_u64(u, "cache_creation_input_tokens"))
                 .unwrap_or(0),
-            active_tokens_override: None,
-            exceeds_200k_tokens: exceeds_200k,
+            active_tokens_override: (total_input_tokens > 0).then_some(total_input_tokens),
+            exceeds_200k_tokens: false,
         }
     });
 

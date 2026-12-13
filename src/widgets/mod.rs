@@ -2,7 +2,7 @@ use std::path::{Component, Path};
 
 use crate::config::Config;
 use crate::enrich::WorkspaceInfo;
-use crate::model::{CliKind, SessionSnapshot};
+use crate::model::{CliKind, ContextWindow, SessionSnapshot};
 
 mod custom;
 mod session;
