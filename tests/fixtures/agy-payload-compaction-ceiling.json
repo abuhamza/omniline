@@ -1,0 +1,27 @@
+{
+  "model": {
+    "display_name": "Orchestrator (Neon)",
+    "id": "Orchestrator (Neon)"
+  },
+  "agent_state": "initializing",
+  "cycle_mode": "auto",
+  "sandbox": {
+    "enabled": false
+  },
+  "context_window": {
+    "context_window_size": 1048576,
+    "current_usage": {
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "input_tokens": 13206,
+      "output_tokens": 152
+    },
+    "remaining_percentage": 96.31484375,
+    "total_input_tokens": 18868,
+    "total_output_tokens": 152,
+    "used_percentage": 3.68515625
+  },
+  "exceeds_200k_tokens": false,
+  "version": "1.5.30",
+  "terminal_width": 200
+}

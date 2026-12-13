@@ -3,6 +3,9 @@ mod common;
 use common::{TestEnv, run_cli, strip_ansi};
 
 const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
+const AGY_CEILING_FIXTURE: &str = include_str!("fixtures/agy-payload-compaction-ceiling.json");
+const AGY_CEILING_ZERO_USAGE_FIXTURE: &str =
+    include_str!("fixtures/agy-payload-compaction-ceiling-zero-usage.json");
 
 #[test]
 fn render_agy_fixture_shows_base_widgets_and_hides_idle_agent_state() {
@@ -69,7 +72,7 @@ fn active_agent_state_effort_cache_tokens_and_compact_warning_render_cleanly() {
         "cycle_mode": "plan",
         "sandbox": { "enabled": false },
         "context_window": {
-            "total_input_tokens": 125000,
+            "total_input_tokens": 168000,
             "total_output_tokens": 8400,
             "context_window_size": 200000,
             "used_percentage": 84,
@@ -91,7 +94,7 @@ fn active_agent_state_effort_cache_tokens_and_compact_warning_render_cleanly() {
     assert!(lines[0].contains("plan"));
     assert!(!lines[0].contains("sandbox"));
     assert!(lines[0].contains("● thinking"));
-    assert!(lines[0].contains("↓125.0k ↑8.4k ⚡45.0k"));
+    assert!(lines[0].contains("↓168.0k ↑8.4k ⚡45.0k"));
 
     assert!(
         lines[1].contains("Context: [█████████████░░░] 168.0k/200.0k (84%) ⚠ compact"),
@@ -101,14 +104,15 @@ fn active_agent_state_effort_cache_tokens_and_compact_warning_render_cleanly() {
 }
 
 #[test]
-fn exceeds_200k_tokens_triggers_compact_warning_even_below_percentage_threshold() {
+fn exceeds_200k_tokens_flag_does_not_trigger_compact_warning_below_threshold() {
     let env = TestEnv::new();
     let payload = r#"{
         "model": { "id": "gemini-3", "display_name": "Gemini 3" },
         "exceeds_200k_tokens": true,
         "context_window": {
-            "context_window_size": 1000000,
-            "used_percentage": 25
+            "context_window_size": 1048576,
+            "used_percentage": 41.015625,
+            "total_input_tokens": 210000
         }
     }"#;
 
@@ -116,8 +120,8 @@ fn exceeds_200k_tokens_triggers_compact_warning_even_below_percentage_threshold(
     assert_eq!(res.code, 0);
     let plain = strip_ansi(&res.stdout);
     assert!(
-        plain.contains("⚠ compact"),
-        "expected compact warning when exceeds_200k_tokens=true: {plain}"
+        !plain.contains("⚠ compact"),
+        "41% of the compaction ceiling must not warn: {plain}"
     );
 }
 
@@ -252,5 +256,60 @@ fn context_bar_handles_overflowing_current_usage_without_panicking() {
     assert!(
         plain.contains("100.0k/200.0k (50%)"),
         "expected percentage fallback on token sum overflow: {plain}"
+    );
+}
+
+#[test]
+fn context_bar_matches_host_compaction_ceiling_from_live_1_5_30_payload() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["context_bar"]]"#);
+    let res = run_cli(
+        &["render", "--cli", "agy", "--width", "200"],
+        AGY_CEILING_FIXTURE,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Context: [█░░░░░░░░░░░░░░░] 18.9k/512.0k (4%)"
+    );
+}
+
+#[test]
+fn context_bar_keeps_host_token_count_when_current_usage_is_zeroed() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["context_bar"]]"#);
+    let res = run_cli(
+        &["render", "--cli", "agy", "--width", "200"],
+        AGY_CEILING_ZERO_USAGE_FIXTURE,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Context: [█░░░░░░░░░░░░░░░] 19.0k/512.0k (4%)"
+    );
+}
+
+#[test]
+fn context_bar_fraction_agrees_with_percentage_near_compaction_ceiling() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["context_bar"]]"#);
+    let payload = r#"{
+        "model": { "display_name": "Orchestrator (Neon)" },
+        "exceeds_200k_tokens": true,
+        "context_window": {
+            "context_window_size": 1048576,
+            "used_percentage": 93.7890625,
+            "total_input_tokens": 480200,
+            "total_output_tokens": 256100,
+            "current_usage": { "input_tokens": 2200, "cache_read_input_tokens": 444100 }
+        }
+    }"#;
+    let res = run_cli(&["render", "--cli", "agy", "--width", "200"], payload, &env);
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Context: [███████████████░] 480.2k/512.0k (94%) ⚠ compact"
     );
 }

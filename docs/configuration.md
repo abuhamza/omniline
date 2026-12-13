@@ -128,7 +128,7 @@ Active model, with the reasoning effort in parentheses when the CLI reports one.
 
 ### `context_bar`
 
-Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when the CLI flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Before the first request, when usage is not yet reported (Claude Code and Codex CLI), it shows `Context: [░░░░░░░░░░░░░░░░] –/1.0M` (or `–/–` in Codex when the model window size is unknown; compact: `Ctx –`) rather than hiding or showing a misleading 0%. Priority 95. Default color blue. Cursor supplies an estimate.
+Context window meter: `Context: [█████████░░░░░░░] 108.0k/200.0k (54%)`. The fill and percentage come from the CLI's own figure, which Claude Code and Antigravity measure against the auto-compaction limit rather than the model's window. The token fraction is shown only when it agrees with that percentage: Antigravity's exact limit replaces the model window (`18.9k/512.0k (4%)`), and when the limit cannot be recovered the size is dropped (`48.8k (12%)`). The bar turns yellow at 50% and red at `warn_threshold`. At or past `warn_threshold`, or past 200k tokens when piped Gemini JSON flags it, it adds `compact_label`. Compact form: `Ctx 54%`. Before the first request, when usage is not yet reported (Claude Code and Codex CLI), it shows `Context: [░░░░░░░░░░░░░░░░] –/1.0M` (or `–/–` in Codex when the model window size is unknown; compact: `Ctx –`) rather than hiding or showing a misleading 0%. Priority 95. Default color blue. Cursor supplies an estimate.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -198,7 +198,7 @@ No extra options.
 
 ### `tokens`
 
-Session input and output tokens, plus cached reads when present: `↓132.0k ↑14.2k ⚡38.0k`. Compact form drops the cache count. Hidden on Cursor Agent, whose payload has no cumulative token count. Priority 50. Default color blue.
+Input and output tokens as the CLI reports them, plus cached reads when present: `↓132.0k ↑14.2k ⚡38.0k`. Claude Code and Antigravity report the tokens in the current context and the latest response, not session totals; Codex CLI reports session totals. Compact form drops the cache count. Hidden on Cursor Agent, whose payload carries only a context estimate. Priority 50. Default color blue.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

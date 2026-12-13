@@ -291,12 +291,7 @@ pub(super) fn render_context_bar(
         StyledSpan::colored("█".repeat(filled), bar_color),
         StyledSpan::colored("░".repeat(empty), ColorToken::Gray),
         StyledSpan::colored(
-            format!(
-                "] {}/{} ({:.0}%)",
-                format_tokens(ctx.active_context_tokens()),
-                format_tokens(ctx.size),
-                used
-            ),
+            format!("] {} ({used:.0}%)", context_fraction(ctx)),
             base_color,
         ),
     ];
@@ -330,6 +325,14 @@ pub(super) fn render_context_bar(
         compact_spans: Some(compact_spans),
         priority: 95,
     })
+}
+
+fn context_fraction(ctx: &ContextWindow) -> String {
+    let tokens = format_tokens(ctx.active_context_tokens());
+    match ctx.usage_limit() {
+        Some(limit) => format!("{tokens}/{}", format_tokens(limit)),
+        None => tokens,
+    }
 }
 
 fn render_unknown_context_usage(

@@ -4,6 +4,8 @@ use common::{TestEnv, run_cli, strip_ansi};
 
 const AGY_FIXTURE: &str = include_str!("fixtures/agy-payload-sample.json");
 const CLAUDE_FIXTURE: &str = include_str!("fixtures/claude-payload-sample.json");
+const CLAUDE_AUTOCOMPACT_FIXTURE: &str =
+    include_str!("fixtures/claude-payload-autocompact-400k.json");
 const CLAUDE_PRE_PROMPT_FIXTURE: &str = include_str!("fixtures/claude-payload-pre-prompt.json");
 const CURSOR_FIXTURE: &str = include_str!("fixtures/cursor-payload-sample.json");
 const GEMINI_CAMEL_FIXTURE: &str = include_str!("fixtures/gemini-payload-camel.json");
@@ -377,4 +379,45 @@ fn claude_pre_prompt_context_bar_compacts_without_a_percentage() {
     let plain = strip_ansi(&res.stdout);
     assert!(plain.contains("Ctx –"), "{plain}");
     assert!(!plain.contains('%'), "{plain}");
+}
+
+#[test]
+fn claude_context_bar_omits_model_capacity_when_percentage_uses_autocompact_window() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["model", "context_bar"]]"#);
+    let res = run_cli(
+        &["render", "--cli", "claude", "--width", "200"],
+        CLAUDE_AUTOCOMPACT_FIXTURE,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Opus 5.5 (medium) | Context: [██░░░░░░░░░░░░░░] 48.8k (12%)"
+    );
+}
+
+#[test]
+fn claude_context_bar_keeps_model_capacity_when_percentage_matches_it() {
+    let env = TestEnv::new();
+    env.write_config(r#"lines = [["context_bar"]]"#);
+    let payload = r#"{
+        "model": { "display_name": "Opus 5.5" },
+        "context_window": {
+            "context_window_size": 1000000,
+            "used_percentage": 5,
+            "total_input_tokens": 48769,
+            "current_usage": { "input_tokens": 2, "cache_creation_input_tokens": 48767 }
+        }
+    }"#;
+    let res = run_cli(
+        &["render", "--cli", "claude", "--width", "200"],
+        payload,
+        &env,
+    );
+    assert_eq!(res.code, 0, "stderr: {}", res.stderr);
+    assert_eq!(
+        strip_ansi(&res.stdout).trim(),
+        "Context: [█░░░░░░░░░░░░░░░] 48.8k/1.0M (5%)"
+    );
 }

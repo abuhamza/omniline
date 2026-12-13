@@ -1082,7 +1082,7 @@ lines = [
         let after = wait_for_footer(&post_prompt, "⏱ 58s");
         assert_eq!(
             after,
-            "GPT-6-Luna (medium) | Context: [█░░░░░░░░░░░░░░░] 28.3k/258.4k (7%) | ↓171.9k ↑592 ⚡155.0k\n⏱ 58s"
+            "GPT-6-Luna (medium) | Context: [█░░░░░░░░░░░░░░░] 28.3k (7%) | ↓171.9k ↑592 ⚡155.0k\n⏱ 58s"
         );
 
         let new_thread = footer_plain_text(&request(&pre_prompt(Some("sess-2"))));
