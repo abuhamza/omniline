@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/abuhamza/omniline/compare/v0.9.1...v0.9.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **context:** align context bar fraction with host compaction percentage ([#81](https://github.com/abuhamza/omniline/issues/81)) ([aeee32d](https://github.com/abuhamza/omniline/commit/aeee32d2e4ddb1b278267d3cff7062834b0d970d))
+
 ## [0.9.1](https://github.com/abuhamza/omniline/compare/v0.9.0...v0.9.1) (2026-12-13)
 
 
