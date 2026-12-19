@@ -19,7 +19,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/cargo/')
     runs-on: ubuntu-latest
     steps:
       - name: Merge a verified Dependabot update
@@ -39,10 +39,20 @@ jobs:
             exit 0
           fi
 
+          commits=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$pr/commits")
+          if ! jq -e '
+            add | length > 0 and all(.[];
+              .author.login == "dependabot[bot]" and .commit.verification.verified and
+              ([.commit.message | scan("(?m)^  update-type: ([^\\r\\n]+)$") | .[0]] |
+                length > 0 and all(.[]; . == "version-update:semver-patch" or . == "version-update:semver-minor")))
+          ' <<< "$commits"; then
+            exit 0
+          fi
+
           checks=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" \
             --json headRefOid,statusCheckRollup,mergeStateStatus)
           if ! jq -e --arg sha "$HEAD_SHA" '
-            .headRefOid == $sha and .mergeStateStatus != "BEHIND" and
+            .headRefOid == $sha and (.mergeStateStatus == "CLEAN" or .mergeStateStatus == "UNSTABLE") and
             any(.statusCheckRollup[]; .workflowName == "CI" and .name == "CI gate" and
               .status == "COMPLETED" and .conclusion == "SUCCESS") and
             any(.statusCheckRollup[]; .workflowName == "Dependency Review" and .name == "Dependency review" and
