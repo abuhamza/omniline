@@ -1,6 +1,6 @@
 {
   "name": "omniline",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Unified Rust statusline for Claude Code, Codex CLI, Antigravity (agy), Cursor Agent, and Gemini CLI",
   "keywords": [
     "statusline",
